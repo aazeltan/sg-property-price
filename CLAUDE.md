@@ -23,23 +23,31 @@ notebook**: clean code, tests, a deployed app, automated retraining.
   maps and MRT distances; do not fill them with guesses.
 - Planned: station announcement dates, to measure price effects before opening.
 
+- **Price history map: done.** `build_map.py` writes a static page to
+  `data/processed/price_map/`. Growth uses `same_flat_index` (same block and flat
+  type, adjusted for floor and size), not medians. It matches HDB's official
+  index: 0.99 correlation in yearly changes, both about 8.3x from 1990 to 2026.
+
+## Goal (agreed with Aazel, Dec 2026)
+Describe a flat or paste a listing, and get: today's price with a range, a 5 and
+10 year outlook, and the reasons. Plus an interactive map and price history.
+Aimed at both MLE and AI engineering roles.
+
 ## Roadmap
 1. ~~Data pipeline~~ (full live run done 22 Dec 2026)
-2. Exploration and charts: price trends by town and flat type, lease decay,
-   a map, and a cooling-measures timeline. Adjust prices for inflation (or use
-   HDB's resale price index) before comparing across decades.
-3. Model: **time-based train/test split** (train on older sales, test on the
-   most recent months), linear baseline, then LightGBM; report MAE and MAPE;
-   prediction ranges via quantile regression. Likely train mainly on recent
-   years; the long history is mainly for analysis.
-4. SHAP explanations per prediction; policy-period analysis.
-5. FastAPI endpoint + Streamlit frontend, deployed to a free tier.
-6. LLM listing parser: paste listing text, extract structured fields, feed the
-   model. Build a hand-labelled eval set (~50 listings) and measure per-field
-   accuracy.
+2. ~~Map and price history~~ (cooling-measures timeline still to add)
+3. Today's price: **time-based train/test split**, linear baseline, then
+   LightGBM; report MAE and MAPE; ranges via quantile regression; SHAP reasons.
+   Train mainly on recent years.
+4. Basic app online early (FastAPI + Streamlit, free tier) with both of the above.
+5. LLM input: turn a listing or description into structured fields, ask for what
+   is missing. Hand-labelled eval set (~50 listings), per-field accuracy.
+6. 5 and 10 year outlook: ageing/lease effect plus low, middle and high market
+   scenarios. Never one confident number. Backtest it (e.g. stand in 2011,
+   forecast 2016 and 2021).
 7. GitHub Actions job: monthly data pull, retrain, drift monitoring.
-8. Polish: README with architecture diagram and results, demo video, post.
-Optional later: private condos using URA data.
+8. Policy and new-MRT analysis; README with architecture and results; demo video.
+Optional later: private condos and landed homes using URA data.
 
 ## Decisions and rules
 - **Never use `price_psf` as a model input.** price = psf x area, so it leaks
