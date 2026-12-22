@@ -18,6 +18,12 @@ from sgprice.geocode import normalise_road
 PLACE = ["town", "lat", "lon", "dist_cbd_km", "dist_mrt_km", "nearest_mrt"]
 SIMILAR_AGE = 8  # years
 KEYS = ["block", "road", "flat_type"]
+ANY_BLOCK, WHOLE_TOWN = " (ANY BLOCK)", " (WHOLE TOWN)"
+
+
+def is_place(address: str) -> bool:
+    """True for a street or town, False for one exact block."""
+    return address.strip().upper().endswith((ANY_BLOCK, WHOLE_TOWN))
 
 
 class UnknownFlat(ValueError):
@@ -57,8 +63,58 @@ class FlatFinder:
         ]
         return [f"{block} {road}" for road, _, block in sorted(usable)]
 
+    def places(self) -> list[str]:
+        """Towns, then streets, for people who do not know the exact block."""
+        return [t + WHOLE_TOWN for t in sorted(self.known["town"].unique())] + [r + ANY_BLOCK for r in sorted(self.by_road)]
+
+    def _in_place(self, place: str) -> pd.DataFrame:
+        """Every block and flat type sold in a street or town, with its number of floors."""
+        name = place.strip().upper()
+        if name.endswith(WHOLE_TOWN):
+            rows = self.known[self.known["town"] == name.removesuffix(WHOLE_TOWN)]
+        else:
+            rows = self.known[self.known["road"] == normalise_road(name.removesuffix(ANY_BLOCK))]
+        if rows.empty:
+            raise UnknownFlat(f"There are no past sales in {place}")
+        return rows.join(self.buildings["max_floor"], on=["block", "road"])
+
+    def blocks_in(self, place: str) -> set[str]:
+        rows = self._in_place(place)
+        return set(rows["block"] + " " + rows["road"])
+
+    def _place_options(self, place: str) -> dict:
+        rows = self._in_place(place)
+        found = {t: {"median_area": float(g["median_area"].median()), "min_area": float(g["min_area"].min()),
+                     "max_area": float(g["max_area"].max())} for t, g in rows.groupby("flat_type")}
+        return {"max_floor": int(rows["max_floor"].max()), "middle_floor": max(1, int(rows["max_floor"].median()) // 2),
+                "flat_types": found}
+
+    def find_all(self, place: str, flat_type: str, floor: int, area: float | None = None) -> pd.DataFrame:
+        """The same flat in every block of a street or town that has this type and floor."""
+        flat_type = flat_type.strip().upper()
+        rows = self._in_place(place)
+        rows = rows[rows["flat_type"] == flat_type]
+        if rows.empty:
+            raise UnknownFlat(f"There are no past {flat_type} sales in {place}")
+        if area is not None and area <= 0:
+            raise UnknownFlat("Area must be above 0")
+        tall = rows[rows["max_floor"] >= floor]
+        if floor < 1 or tall.empty:
+            raise UnknownFlat(f"Floor must be between 1 and {rows['max_floor'].max():.0f} for {flat_type} flats in {place}")
+        return self._complete(tall.assign(floor_area_sqm=float(area or rows["median_area"].median()), borrowed_from=None), floor)
+
+    def _complete(self, flats: pd.DataFrame, floor: int) -> pd.DataFrame:
+        years_used = self.now.year + (self.now.month - 1) / 12 - flats["lease_commence_date"]
+        return flats.assign(
+            # HDB publishes floors in bands of 3 (10 TO 12), so use the middle of the band
+            storey_mid=math.ceil(floor / 3) * 3 - 1.0,
+            remaining_lease_yrs=(HDB_LEASE_YEARS - years_used).clip(upper=HDB_LEASE_YEARS),
+        ).reset_index(drop=True)
+
     def options(self, address: str) -> dict:
-        """What this block offers: floors, and each flat type with its median size."""
+        """What this block, street or town offers: floors, and each flat type with its median size."""
+        if is_place(address):
+            return self._place_options(address)
         block, road = self._parse(address)
         rows = self.by_road.get(road, self.known.iloc[:0])
         types = sorted({*self.buildings.at[(block, road), "flat_types"], *rows.loc[rows["block"] == block, "flat_type"]})
@@ -71,7 +127,8 @@ class FlatFinder:
             found[flat_type] = {k: float(facts[k]) for k in ("median_area", "min_area", "max_area")}
         if not found:
             raise UnknownFlat(f"There are no past sales near {block} {road} to compare with yet")
-        return {"max_floor": int(self.buildings.at[(block, road), "max_floor"]), "flat_types": found}
+        top = int(self.buildings.at[(block, road), "max_floor"])
+        return {"max_floor": top, "middle_floor": max(1, top // 2), "flat_types": found}
 
     def find(self, address: str, flat_type: str, floor: int, area: float | None = None) -> pd.DataFrame:
         """One-row table ready for PriceModel. Without an area, uses the median size.
@@ -86,14 +143,10 @@ class FlatFinder:
             raise UnknownFlat(f"Floor must be between 1 and {max_floor:.0f} for {block} {road}")
         if area is not None and area <= 0:
             raise UnknownFlat("Area must be above 0")
-        years_used = self.now.year + (self.now.month - 1) / 12 - facts["lease_commence_date"]
-        return pd.DataFrame([facts | {
+        return self._complete(pd.DataFrame([facts | {
             "block": block, "road": road, "flat_type": flat_type, "max_floor": max_floor,
             "floor_area_sqm": float(area or facts["median_area"]),
-            # HDB publishes floors in bands of 3 (10 TO 12), so use the middle of the band
-            "storey_mid": math.ceil(floor / 3) * 3 - 1.0,
-            "remaining_lease_yrs": min(HDB_LEASE_YEARS, HDB_LEASE_YEARS - years_used),
-        }])
+        }]), floor)
 
     def _parse(self, address: str) -> tuple[str, str]:
         block, _, street = address.strip().upper().partition(" ")

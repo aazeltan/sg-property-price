@@ -5,7 +5,7 @@ import pytest
 from sgprice.flats import FlatFinder, UnknownFlat
 from sgprice.listing import ReadFailed
 from sgprice.outlook import Outlook
-from sgprice.service import PriceService
+from sgprice.service import PriceService, range_across
 
 ROAD = "Bedok Nth Ave 1"
 
@@ -160,14 +160,15 @@ def test_page_fills_the_form_from_a_listing(service, monkeypatch):
     page.text_area[0].set_value("Blk 3 Bedok North Ave 1, 4 room, high floor, 88 sqm, renovated, $900k")
     page.button[0].click().run()
     assert not page.exception
-    assert page.selectbox[0].value == "3 BEDOK NORTH AVENUE 1"
+    box = next(b for b in page.selectbox if b.key == "address listing")
+    assert box.value == "3 BEDOK NORTH AVENUE 1" and page.selectbox[0].value is None
     assert [n.value for n in page.number_input] == [10, 88]
     assert "high floor" in page.info[0].value
     assert any("Asking" in m.value and "above the likely range" in m.value for m in page.markdown)
     # The user's own correction stays, and another block forgets the listing
     page.number_input[0].set_value(4).run()
     assert page.number_input[0].value == 4
-    page.selectbox[0].select("3A BEDOK NORTH AVENUE 1").run()
+    next(b for b in page.selectbox if b.key == "address listing").select("3A BEDOK NORTH AVENUE 1").run()
     assert not page.exception and not any("Asking" in m.value for m in page.markdown)
 
 
@@ -194,3 +195,52 @@ def test_page_reloads_the_model_when_files_change(service, monkeypatch):
     finally:
         os.utime(code, ns=(before.st_atime_ns, before.st_mtime_ns))
     assert not page.exception and len(loads) == 2
+
+
+STREET, TOWN = "BEDOK NORTH AVENUE 1 (ANY BLOCK)", "BEDOK (WHOLE TOWN)"
+
+
+@pytest.mark.parametrize("place", [STREET, TOWN])
+def test_price_without_an_exact_block(service, place):
+    assert place in service.finder.places()
+    options = service.finder.options(place)
+    v = service.value(place, "4 ROOM", 5)
+    assert options["max_floor"] >= 12 and v["flat"]["address"] == place
+    assert v["place"]["cheapest"] <= v["price"]["price"] <= v["place"]["dearest"]
+    assert v["price"]["low"] < v["price"]["price"] < v["price"]["high"]
+    assert v["average_flat"] + sum(v["reasons"].values()) == pytest.approx(v["price"]["price"], abs=5)
+    assert len({s["address"] for s in v["past_sales"]}) > 1
+
+
+def test_range_is_wider_when_the_block_is_unknown(service):
+    one, street = service.value(f"3 {ROAD}", "4 ROOM", 5), service.value(STREET, "4 ROOM", 5)
+    width = lambda v: v["price"]["high"] / v["price"]["low"]  # noqa: E731
+    assert one["place"] is None and width(street) > width(one)
+
+
+def test_range_across_one_block_is_its_own_range():
+    low, high = range_across(pd.DataFrame({"price": [500_000.0], "low": [470_000.0], "high": [540_000.0]}))
+    assert low == pytest.approx(470_000, rel=0.01) and high == pytest.approx(540_000, rel=0.01)
+
+
+@pytest.mark.parametrize(("place", "flat_type", "floor", "message"), [
+    ("NOWHERE (WHOLE TOWN)", "4 ROOM", 5, "no past sales in"),
+    (STREET, "2 ROOM", 5, "no past 2 ROOM sales"),
+    (STREET, "4 ROOM", 50, "between 1 and"),
+])
+def test_place_says_what_is_wrong(service, place, flat_type, floor, message):
+    with pytest.raises(UnknownFlat, match=message):
+        service.value(place, flat_type, floor)
+
+
+def test_page_prices_a_street(service, monkeypatch):
+    import streamlit as st
+    from streamlit.testing.v1 import AppTest
+
+    st.cache_resource.clear()
+    st.cache_data.clear()
+    monkeypatch.setattr(PriceService, "load", staticmethod(lambda: service))
+    page = AppTest.from_file("../streamlit_app.py", default_timeout=30).run()
+    page.selectbox[0].select(STREET).run()
+    assert not page.exception
+    assert any("for an exact block" in m.value for m in page.markdown)

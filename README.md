@@ -20,6 +20,7 @@ Near-identical flats differ by about 3.4%, so even a perfect model would be off 
 ## What it does
 
 - **Price today:** an estimate, a range that aims to hold 80% of the time (77% in 2026), and the reasons in dollars.
+- **No exact block needed:** pick a street or a whole town instead, for a wider estimate (5% and 9% average error).
 - **Outlook:** weak, middle and strong cases for 5 and 10 years, checked against every starting year since 2001.
 - **What if policies change:** replays of real periods, such as the 2013 cooling measures. Scenarios, not forecasts.
 - **Paste a listing:** fills in the form, asks about anything missing, and compares the asking price. Uses Claude when a

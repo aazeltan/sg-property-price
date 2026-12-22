@@ -57,6 +57,17 @@ Tested on 2025 sales. None made a real difference, so the simpler model stayed.
 - Distance to primary schools, and to Special Assistance Plan and Gifted Education schools: coordinates already cover it
 - Recent sales nearby, trends for each town, units per block, share of rental flats, shops in the block
 
+## Streets and towns
+
+If the exact block is not known, the app prices the same flat in every block of the street or town that has that flat type
+and floor, and shows the median. The range covers all those blocks. Checked on 300 random sales from October to December
+2025, using a model trained only on earlier sales:
+
+| Known | Average error | Within 10% | Range held (aim: 80%) |
+|---|---|---|---|
+| Street | 5.2% | 87% | 74% |
+| Town only | 9.1% | 65% | 73% |
+
 ## Blocks with few or no sales
 
 The app offers 10,131 blocks. 278 of them have never had a resale, so they borrow location from a

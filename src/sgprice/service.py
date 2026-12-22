@@ -5,14 +5,16 @@ import json
 import logging
 import re
 from pathlib import Path
+from statistics import NormalDist
 
+import numpy as np
 import pandas as pd
 
-from sgprice.flats import FlatFinder, UnknownFlat
+from sgprice.flats import WHOLE_TOWN, FlatFinder, UnknownFlat, is_place
 from sgprice.geocode import normalise_road
 from sgprice.listing import Listing, ReadFailed, check, connect, read_with_claude, read_with_rules
 from sgprice.model import PriceModel
-from sgprice.outlook import Outlook
+from sgprice.outlook import Z80, Outlook
 from sgprice.scenarios import load_real_index, what_if
 
 log = logging.getLogger(__name__)
@@ -20,7 +22,24 @@ MODEL_PATH = Path("models/price_model.joblib")
 REPORTS = Path("reports")
 SALES_SHOWN_FROM = 2017
 FEW_LEASE_DATA = 45  # few flats have sold with a shorter lease than this
+PLACE_SALES_SHOWN = 300  # a town has thousands: enough dots to see the pattern
 UNUSUAL_SIZE = 0.15  # flag sizes this far outside what the block has sold
+
+
+def range_across(prices: pd.DataFrame) -> tuple[float, float]:
+    """An 80% range when the block is unknown: blocks differ, and each block's price is uncertain.
+
+    Spreads every block's estimate over its own range, puts them together and
+    takes the middle 80%.
+    """
+    mid = np.log(prices["price"].to_numpy())[:, None]
+    below = mid - np.log(prices["low"].to_numpy())[:, None]
+    above = np.log(prices["high"].to_numpy())[:, None] - mid
+    z = NormalDist().inv_cdf
+    steps = np.array([z((i + 0.5) / 40) for i in range(40)]) / Z80
+    pooled = mid + np.where(steps < 0, below, above) * steps
+    low, high = np.quantile(pooled, [0.1, 0.9])
+    return float(np.exp(low)), float(np.exp(high))
 
 
 class PriceService:
@@ -75,9 +94,25 @@ class PriceService:
                 "gap_pct": round(100 * (asking / price["price"] - 1), 1), "against_range": position}
 
     def value(self, address: str, flat_type: str, floor: int, area: float | None = None) -> dict:
-        """Price today, reasons, outlook, past sales and warnings. Raises UnknownFlat."""
-        flat = self.finder.find(address, flat_type, floor, area)
-        prices = self.model.predict(flat)
+        """Price today, reasons, outlook, past sales and warnings. Raises UnknownFlat.
+
+        `address` is a block, or a street or town from `FlatFinder.places()`. For a place, the answer
+        is the block with the median price, with a range covering all its blocks.
+        """
+        place = None
+        if is_place(address):
+            flats = self.finder.find_all(address, flat_type, floor, area)
+            every = self.model.predict(flats)
+            middle = every["price"].argsort().iloc[(len(every) - 1) // 2]
+            flat, prices = flats.iloc[[middle]], every.iloc[[middle]].copy()
+            prices["low"], prices["high"] = range_across(every)
+            lease = flats["remaining_lease_yrs"]
+            place = {"kind": "town" if address.strip().upper().endswith(WHOLE_TOWN) else "street", "blocks": len(flats), "cheapest": round(float(every["price"].min())),
+                     "dearest": round(float(every["price"].max())),
+                     "lease_years_left": [round(float(lease.min())), round(float(lease.max()))]}
+        else:
+            flat = self.finder.find(address, flat_type, floor, area)
+            prices = self.model.predict(flat)
         f, price = flat.iloc[0], prices.iloc[0]
         reasons = self.model.explain(flat).iloc[0]
         average = reasons.pop("average flat")
@@ -86,13 +121,16 @@ class PriceService:
             {k: int(v) if k == "years" else round(float(v)) for k, v in row.items()} for row in ahead.to_dict("records")
         ]
         name = f"{f['block']} {f['road']}"
-        past = self.sales[(self.sales["address"] == name) & (self.sales["flat_type"] == f["flat_type"])]
+        past = self._past_sales(address if place else name, f["flat_type"])
+        if place:
+            name = address.strip().upper()
         return {
             "flat": {
                 "address": name, "town": f["town"], "flat_type": f["flat_type"], "floor": floor,
                 "area_sqm": float(f["floor_area_sqm"]), "lease_years_left": round(float(f["remaining_lease_yrs"]), 1),
                 "nearest_mrt": re.sub(r"\s*(MRT|LRT)?\s*STATION.*$", "", f["nearest_mrt"], flags=re.I), "mrt_km": round(float(f["dist_mrt_km"]), 2),
             },
+            "place": place,  # None for an exact block
             "market_month": self.data_up_to,
             "price": {k: round(float(price[k])) for k in ("price", "low", "high")},
             "average_flat": round(float(average)),
@@ -100,11 +138,19 @@ class PriceService:
             "outlook": horizons,
             "what_if": what_if(horizons, self.outlook.real_growth, load_real_index()),
             "past_sales": [
-                {"month": f"{r.month:%Y-%m}", "floors": r.floors, "area": float(r.area), "price": int(r.price)}
+                {"month": f"{r.month:%Y-%m}", "address": r.address, "floors": r.floors, "area": float(r.area), "price": int(r.price)}
                 for r in past.sort_values("month", ascending=False).itertuples()
             ],
             "warnings": self._warnings(f, bool(len(past))),
         }
+
+    def _past_sales(self, address: str, flat_type: str) -> pd.DataFrame:
+        sales = self.sales[self.sales["flat_type"] == flat_type]
+        if not is_place(address):
+            return sales[sales["address"] == address]
+        blocks = self.finder.blocks_in(address)
+        sales = sales[sales["address"].isin(blocks)]
+        return sales.sample(PLACE_SALES_SHOWN, random_state=0) if len(sales) > PLACE_SALES_SHOWN else sales
 
     @staticmethod
     def _warnings(f: pd.Series, has_sales: bool) -> list[str]:

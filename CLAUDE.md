@@ -61,6 +61,9 @@ notebook**: clean code, tests, a deployed app, automated retraining.
   `ANTHROPIC_API_KEY`) fills fields with only what the text says, then `check()` matches the block, converts units
   and writes the questions. Keep maths and lookups out of the prompt. `evals/listings.jsonl`: 52 made-up listings
   around real blocks. Change the prompt on `dev` only, score `test` once. Patterns: 37% of test listings ready to price.
+- **Street and town prices: done** (`find_all`, `range_across`). Average error 5.2% for a street, 9.1% for a town; ranges held 74%
+  and 73%. The owner prefers simple dropdowns first: listings live in their own tab, not above the form.
+- The host swaps files under a running app, so anything cached in `streamlit_app.py` must be keyed on `version()`.
 - Say "median", not "typical", in anything the user sees.
 
 - **5 and 10 year outlook: done** (`outlook.py`, backtest in `reports/outlook.json`).
