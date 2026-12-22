@@ -16,12 +16,15 @@ notebook**: clean code, tests, a deployed app, automated retraining.
 - OneMap works live with a token (`ONEMAP_TOKEN`, expires after 3 days; never
   commit it). Results only count if block and road both match, so demolished
   blocks have no coordinates.
-- The station list is **today's** network (`UNOPENED` in `geocode.py` lists
-  stations to add as they open). Old sales therefore get distances to stations
-  that did not exist yet; add opening dates before using this for history.
+- MRT distances only count stations open at the start of the sale month. Dates
+  are in `src/sgprice/data/station_openings.csv` (from Wikipedia, one row per
+  station code). Stations not in it are treated as not open: add a row when one opens.
+- Sales in demolished blocks are kept with blank coordinates. Skip them only for
+  maps and MRT distances; do not fill them with guesses.
+- Planned: station announcement dates, to measure price effects before opening.
 
 ## Roadmap
-1. ~~Data pipeline~~ (needs the first live run, see above)
+1. ~~Data pipeline~~ (full live run done 22 Dec 2026)
 2. Exploration and charts: price trends by town and flat type, lease decay,
    a map, and a cooling-measures timeline. Adjust prices for inflation (or use
    HDB's resale price index) before comparing across decades.

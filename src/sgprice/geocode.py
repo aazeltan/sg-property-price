@@ -18,6 +18,7 @@ import requests
 SEARCH_URL = "https://www.onemap.gov.sg/api/common/elastic/search"
 ADDRESS_CACHE = Path("data/raw/geocode_cache.csv")
 MRT_PATH = Path("data/raw/mrt_stations.csv")
+OPENINGS_PATH = Path(__file__).parent / "data" / "station_openings.csv"
 # Each request takes ~1s, so 4 workers pausing 0.3s make ~180 requests a minute
 WORKERS = 4
 REQUEST_DELAY_S = 0.3
@@ -150,55 +151,64 @@ def geocode_addresses(df: pd.DataFrame, cache_path: Path = ADDRESS_CACHE) -> pd.
     return cache
 
 
-# Real stations are listed with their code, e.g. "KHATIB MRT STATION (NS14)".
+# Real stations are listed with their codes, e.g. "KHATIB MRT STATION (NS14)".
 # Names without one are mostly shops inside stations.
 STATION_NAME = re.compile(r"(.+ (?:MRT|LRT) STATION) \((.+)\)")
-# OneMap also lists stations that are not open yet. Checked 22 Dec 2026; update when they
-# open: the Jurong Region (JS/JE/JW) and Cross Island (CR) lines, plus these single stations.
-# TE30, TE31/DT37 and DT36 open on 26 Dec 2026.
-UNOPENED = re.compile(r"(J[SEW]|CR)\d+|CC18|TE10|TE21|TE30|TE31|DT36|DT37")
-# Open today, but OneMap only lists it under its future Jurong Region code (JE5)
-OPEN_DESPITE_CODE = {"JURONG EAST MRT STATION"}
-
-
-def _open_station(search_name: str) -> str | None:
-    """'KHATIB MRT STATION (NS14)' -> 'KHATIB MRT STATION'; None if not an open station."""
-    match = STATION_NAME.fullmatch(search_name.strip())
-    if not match:
-        return None
-    name, codes = match.group(1), match.group(2).split(" / ")
-    if name not in OPEN_DESPITE_CODE and all(UNOPENED.fullmatch(c) for c in codes):
-        return None
-    return name
+# OneMap lists Jurong East only under its future Jurong Region Line code
+CODE_ALIASES = {"JE5": "NS1"}
 
 
 def fetch_mrt_stations(path: Path = MRT_PATH) -> pd.DataFrame:
-    """Collect open MRT/LRT stations by paging through OneMap search results.
+    """Return every MRT/LRT station that has an opening date, with coordinates.
 
-    Interchanges have one row per line, because their platforms can be far apart.
+    Columns: station, codes, lat, lon, opened. Interchanges have one row per
+    line, because each line has its own platforms and opening date.
     """
-    if path.exists():
-        return pd.read_csv(path)
+    stations = pd.read_csv(path) if path.exists() else _download_stations(path)
+    return add_opening_dates(stations)
+
+
+def add_opening_dates(stations: pd.DataFrame, openings_path: Path = OPENINGS_PATH) -> pd.DataFrame:
+    """Join opening dates by station code and drop stations without one (not open yet).
+
+    To add a newly opened station, add a row to station_openings.csv.
+    """
+    opened = pd.read_csv(openings_path, parse_dates=["opened"]).set_index("code")["opened"]
+
+    def first_opening(codes: str):
+        dates = [opened[c] for c in (CODE_ALIASES.get(c, c) for c in codes.split(" / ")) if c in opened.index]
+        return min(dates) if dates else pd.NaT
+
+    out = stations.assign(opened=pd.to_datetime(stations["codes"].map(first_opening)))
+    skipped = out[out["opened"].isna()]
+    if len(skipped):
+        print(f"No opening date, treated as not open: {', '.join(sorted(skipped['codes']))}")
+    return out.dropna(subset=["opened"]).reset_index(drop=True)
+
+
+def _download_stations(path: Path) -> pd.DataFrame:
+    """Page through OneMap search results for stations and save them to path."""
 
     def get_page(args):
         data = _search(*args)
         time.sleep(REQUEST_DELAY_S)
         return data["results"]
 
-    stations = set()
+    stations = {}
     with ThreadPoolExecutor(WORKERS) as pool:
-        for query in ("MRT STATION", "LRT STATION"):
+        # OneMap leaves Bayfront out of the general search, so ask for it by name
+        for query in ("MRT STATION", "LRT STATION", "BAYFRONT MRT STATION"):
             first = _search(query)
             pages = [(query, p) for p in range(2, int(first.get("totalNumPages", 1)) + 1)]
             for results in [first["results"], *pool.map(get_page, pages)]:
                 for r in results:
-                    name = _open_station(r["SEARCHVAL"])
-                    if name:
-                        stations.add((name, float(r["LATITUDE"]), float(r["LONGITUDE"])))
+                    match = STATION_NAME.fullmatch(r["SEARCHVAL"].strip())
+                    if match:
+                        stations[match.groups()] = (float(r["LATITUDE"]), float(r["LONGITUDE"]))
     if not stations:  # never cache an empty file, later runs would reuse it
         raise OneMapError("OneMap returned no MRT/LRT stations")
-    out = pd.DataFrame(sorted(stations), columns=["station", "lat", "lon"])
+    out = pd.DataFrame([(*k, *v) for k, v in sorted(stations.items())], columns=["station", "codes", "lat", "lon"])
     path.parent.mkdir(parents=True, exist_ok=True)
     out.to_csv(path, index=False)
-    print(f"Saved {out['station'].nunique()} stations to {path}")
+    print(f"Saved {len(out)} station entries to {path}")
     return out

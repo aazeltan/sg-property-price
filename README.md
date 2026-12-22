@@ -34,6 +34,7 @@ downloaded through the API.
 |---|---|
 | data.gov.sg | HDB resale transactions, 1990 onwards |
 | OneMap API | Coordinates for each block and every MRT/LRT station |
+| Wikipedia | Opening date of each station, by line (`src/sgprice/data/station_openings.csv`) |
 
 ## Features (Phase 1)
 
@@ -44,7 +45,7 @@ downloaded through the API.
 | `remaining_lease_yrs`, `flat_age` | Lease decay is a big price driver |
 | `t_months` | Months since Jan 1990, for the market trend |
 | `date_basis` | Before Mar 2012 HDB dates sales by approval date, after by registration date |
-| `dist_mrt_km`, `nearest_mrt` | Distance to the nearest MRT/LRT station |
+| `dist_mrt_km`, `nearest_mrt` | Distance to the nearest MRT/LRT station open at the time of sale |
 | `dist_cbd_km` | Distance to Raffles Place |
 
 `price_psf` is in the dataset for charts only. It is **not** a model input:
