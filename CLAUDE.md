@@ -11,11 +11,11 @@ notebook**: clean code, tests, a deployed app, automated retraining.
 - **Phase 1 (data pipeline): code written, tests pass.** `build_dataset.py`
   loads every CSV in `data/raw/resale/`, engineers features, geocodes
   addresses with OneMap and writes `data/processed/hdb_resale_features.parquet`.
-- Verified on the real Jan 2017+ file (246,628 rows, 9,779 unique addresses).
+- Verified on all five real files, Jan 1990 to Dec 2026: 993,585 rows, 10,045
+  unique addresses, no missing months or overlapping files.
 - **Not yet verified:** the OneMap geocoding and MRT-station lookup have never
-  been run against the live API, and the four pre-2017 CSVs (1990-2016) have
-  only been tested with synthetic rows in their formats. Run
-  `python build_dataset.py --sample 2000` first and fix whatever breaks.
+  been run against the live API. Run `python build_dataset.py --sample 2000`
+  first and fix whatever breaks.
 
 ## Roadmap
 1. ~~Data pipeline~~ (needs the first live run, see above)

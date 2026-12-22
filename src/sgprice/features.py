@@ -73,22 +73,24 @@ def add_basic_features(df: pd.DataFrame) -> pd.DataFrame:
 
 def add_location_features(df: pd.DataFrame, coords: pd.DataFrame, mrt: pd.DataFrame) -> pd.DataFrame:
     """Join lat/lon and add distance to CBD and to the nearest MRT/LRT station."""
-    coords = coords.copy()
-    coords["block"] = coords["block"].astype(str)
-    out = df.merge(coords, on=["block", "street_name"], how="left")
+    # Work out distances once per address, then join. ~10k addresses x ~200
+    # stations is tiny; ~1M sales x ~200 stations would need several GB.
+    loc = coords.copy()
+    loc["block"] = loc["block"].astype(str)
+    loc["lat"] = loc["lat"].astype(float)
+    loc["lon"] = loc["lon"].astype(float)
+    loc["dist_cbd_km"] = haversine_km(loc["lat"], loc["lon"], CBD_LAT, CBD_LON)
+    loc["dist_mrt_km"] = np.nan
+    loc["nearest_mrt"] = None
 
-    out["dist_cbd_km"] = haversine_km(out["lat"], out["lon"], CBD_LAT, CBD_LON)
-
-    # nearest station: (n_rows x n_stations) distance matrix; fine for ~200 stations
-    lat = out["lat"].to_numpy()[:, None]
-    lon = out["lon"].to_numpy()[:, None]
-    d = haversine_km(lat, lon, mrt["lat"].to_numpy()[None, :], mrt["lon"].to_numpy()[None, :])
-    has_coords = ~np.isnan(lat[:, 0])
-    out["dist_mrt_km"] = np.nan
-    out["nearest_mrt"] = None
+    has_coords = loc["lat"].notna() & loc["lon"].notna()
     if has_coords.any():
-        d_valid = d[has_coords]
-        idx = d_valid.argmin(axis=1)
-        out.loc[has_coords, "dist_mrt_km"] = d_valid[np.arange(len(idx)), idx]
-        out.loc[has_coords, "nearest_mrt"] = mrt["station"].to_numpy()[idx]
-    return out
+        lat = loc.loc[has_coords, "lat"].to_numpy()[:, None]
+        lon = loc.loc[has_coords, "lon"].to_numpy()[:, None]
+        d = haversine_km(lat, lon, mrt["lat"].to_numpy()[None, :], mrt["lon"].to_numpy()[None, :])
+        idx = d.argmin(axis=1)
+        loc.loc[has_coords, "dist_mrt_km"] = d[np.arange(len(idx)), idx]
+        loc.loc[has_coords, "nearest_mrt"] = mrt["station"].to_numpy()[idx]
+
+    # many_to_one: fail loudly if an address appears twice, which would duplicate sales
+    return df.merge(loc, on=["block", "street_name"], how="left", validate="many_to_one")

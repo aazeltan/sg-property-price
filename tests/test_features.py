@@ -105,3 +105,14 @@ def test_load_combines_old_and_new_formats(tmp_path):
     assert out.loc[0, "remaining_lease_yrs"] == 99 - (1995 - 1985)
     assert out.loc[1, "remaining_lease_yrs"] == 68
     assert out["flat_model"].nunique() == 4  # casing normalised
+    # remaining_lease mixes numbers and text across files; parquet needs one type
+    out.to_parquet(tmp_path / "out.parquet")
+    assert len(pd.read_parquet(tmp_path / "out.parquet")) == 5
+
+
+def test_location_join_rejects_duplicate_addresses():
+    df = add_basic_features(sample_rows())
+    row = {"block": "406", "street_name": "ANG MO KIO AVE 10", "lat": 1.36, "lon": 103.85, "postal": "1"}
+    mrt = pd.DataFrame({"station": ["A MRT STATION"], "lat": [1.37], "lon": [103.85]})
+    with pytest.raises(pd.errors.MergeError):
+        add_location_features(df, pd.DataFrame([row, row]), mrt)
