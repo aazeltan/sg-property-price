@@ -29,8 +29,8 @@ def main() -> None:
     print(f"Loaded {len(df):,} transactions")
 
     df = add_basic_features(df)
+    mrt = fetch_mrt_stations()  # quick, so do it first: any OneMap problem shows up right away
     coords = geocode_addresses(df)
-    mrt = fetch_mrt_stations()
     df = add_location_features(df, coords, mrt)
 
     missing = df["lat"].isna().mean()

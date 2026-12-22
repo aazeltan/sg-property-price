@@ -81,6 +81,9 @@ def load_resale(files: list[Path] | None = None) -> pd.DataFrame:
     # older files have no remaining_lease column; it gets filled in features.py
     if "remaining_lease" not in df:
         df["remaining_lease"] = pd.NA
+    # 2015-16 has whole years (70), 2017+ has text ("61 years 04 months"). Parquet
+    # rejects mixed types, so store the raw value as text; features.py parses both.
+    df["remaining_lease"] = df["remaining_lease"].astype("string")
     for col in ("town", "flat_type", "street_name", "flat_model"):
         df[col] = df[col].astype(str).str.strip().str.upper()
 
