@@ -70,6 +70,11 @@ notebook**: clean code, tests, a deployed app, automated retraining.
   the lease shortens; without that it got old blocks the wrong way round before 2017.
   Ranges held from all 37 past starts (target 80%), but do not narrow them: only about 5
   separate 5-year periods exist. Announced rule changes (e.g. SERS/VERS) are not modelled.
+- New flat supply tried and dropped as an outlook input (Dec 2026): flats reaching 5 years old, and flats completed in the next
+  3 years, as % of all flats, from `hdb_buildings.csv` (standing blocks only). Adding either to the current method did not
+  reliably beat it at 1, 2, 3 or 5 years, starts from 2001. Completions look strongly linked to later 5-year growth since 2001
+  (-0.82) but not with the 1990s included (+0.09), so do not trust it. Plus/Prime rules cannot be learned from sales: none
+  has reached its 10-year minimum stay. Policies belong in labelled "what if" scenarios, not in the forecast.
 
 ## Goal (agreed with Aazel, Dec 2026)
 Describe a flat or paste a listing, and get: today's price with a range, a 5 and
