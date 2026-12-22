@@ -11,16 +11,15 @@ prediction, and looks at how government cooling measures moved prices.
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 python -m pytest            # check everything works
-python build_dataset.py --sample 2000   # quick trial run (~15 min of geocoding)
+python build_dataset.py --sample 2000   # quick trial run
 python build_dataset.py                 # full dataset
 ```
 
-OneMap needs a free account: [register](https://www.onemap.gov.sg/apidocs/register),
-get an access token, and set it as `ONEMAP_TOKEN` before building. Tokens expire
-after a few days; if one expires mid-run, set a new one and rerun to resume.
-
-The first full run geocodes ~10k+ unique addresses through OneMap (around an
-hour). Results are cached in `data/raw/`, so later runs take seconds.
+Coordinates for every address up to Dec 2026 are already in `data/raw/`, so a
+build takes seconds. Only new addresses are looked up through OneMap, which needs
+a free account: [register](https://www.onemap.gov.sg/apidocs/register), get an
+access token, and set it as `ONEMAP_TOKEN`. Tokens expire after 3 days; if one
+expires mid-run, set a new one and rerun to resume.
 
 Put every resale CSV from the
 [HDB Resale Flat Prices collection](https://data.gov.sg/dataset/resale-flat-prices)

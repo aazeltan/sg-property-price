@@ -57,7 +57,9 @@ Optional later: private condos using URA data.
 - Code lives in `src/sgprice/`; tests in `tests/` (run `python -m pytest`).
 - Add a test for every new feature or bug fix.
 - Raw and processed data are git-ignored; scripts must be able to rebuild
-  everything from the raw CSVs.
+  everything from the raw CSVs. Exception: the OneMap lookups
+  (`data/raw/geocode_cache.csv`, `mrt_stations.csv`) are committed, because they
+  take an hour and a token to rebuild. Commit them again when they grow.
 - Aazel is a data scientist learning MLE practices: explain engineering
   choices briefly when making them.
 - Aazel should check Meta's outside-work/IP policy before the repo goes public.

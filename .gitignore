@@ -2,5 +2,8 @@
 __pycache__/
 .pytest_cache/
 data/raw/**/*.csv
+# saved OneMap lookups: small, slow to rebuild
+!data/raw/geocode_cache.csv
+!data/raw/mrt_stations.csv
 data/processed/
 !data/raw/.gitkeep
