@@ -39,6 +39,11 @@ notebook**: clean code, tests, a deployed app, automated retraining.
   town-level market trends, units per block, rental share and shops gave nothing;
   CatBoost only wins without the monotone rules (3.20% vs 3.24%). A correction from
   past errors in the same block gives about 0.04 points: not used, too much machinery.
+- Primary schools tried and dropped (Dec 2026, on 2025 sales, 2 seeds): distance to the nearest, number within 1 and
+  2 km, and the same for SAP/Gifted Education schools. 3.24% error with or without them (differences up to 0.014
+  points); flats near SAP/GEP schools no better. Coordinates already cover it, with no jump in errors at 1 km. MOE's Phase 2C
+  demand figures were not tested (moe.gov.sg is blocked here). Schools can be located without OneMap by matching postal codes
+  to data.gov.sg student care and sports facility maps (179 of 182). Today's school sites were used for all years.
 - Floor on error is roughly 2.5% (twin flats differ by 3.4%), so stop tuning; new
   information matters more. Test on Jan 2027+ sales next, as 2026 has been seen twice.
 - CatBoost with monotone rules needs a zero-mean target, or it is about 11% off.
