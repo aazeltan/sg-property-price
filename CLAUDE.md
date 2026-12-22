@@ -14,7 +14,8 @@ notebook**: clean code, tests, a deployed app, automated retraining.
 - Verified on all five real files, Jan 1990 to Dec 2026: 993,585 rows, 10,045
   unique addresses, no missing months or overlapping files.
 - **Not yet verified:** the OneMap geocoding and MRT-station lookup have never
-  been run against the live API. Run `python build_dataset.py --sample 2000`
+  succeeded against the live API. It returned 401 without a token on 22 Dec 2026,
+  so set `ONEMAP_TOKEN`. Then run `python build_dataset.py --sample 2000`
   first and fix whatever breaks.
 
 ## Roadmap

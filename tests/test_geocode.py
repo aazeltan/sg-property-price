@@ -15,17 +15,19 @@ HIT = {"SEARCHVAL": "X", "LATITUDE": "1.36", "LONGITUDE": "103.85", "POSTAL": "5
 class FakeOneMap:
     """Stands in for requests.get. Queries containing a word in `down` fail."""
 
-    def __init__(self, results=None, down=()):
-        self.results, self.down, self.queries = results or {}, down, []
+    def __init__(self, results=None, down=(), expired=()):
+        self.results, self.down, self.expired = results or {}, down, expired
+        self.queries, self.headers = [], None
 
-    def __call__(self, url, params, timeout):
+    def __call__(self, url, params, headers, timeout):
         query = params["searchVal"]
         self.queries.append(query)
+        self.headers = headers
         if any(word in query for word in self.down):
             raise requests.ConnectionError("down")
         results = self.results.get(query, [])
         resp = requests.Response()
-        resp.status_code = 200
+        resp.status_code = 401 if query in self.expired else 200
         resp.json = lambda: {"found": len(results), "totalNumPages": 1, "results": results}
         return resp
 
@@ -89,3 +91,19 @@ def test_mrt_stations_saved(onemap, tmp_path):
     onemap(results={"MRT STATION": [{**HIT, "SEARCHVAL": "BISHAN MRT STATION"}, HIT]})
     assert geocode.fetch_mrt_stations(path)["station"].tolist() == ["BISHAN MRT STATION"]
     assert path.exists()
+
+
+def test_token_is_sent(onemap, monkeypatch):
+    monkeypatch.setenv("ONEMAP_TOKEN", "abc")
+    fake = onemap()
+    geocode.geocode_address("1", "AVE 1")
+    assert fake.headers == {"Authorization": "Bearer abc"}
+
+
+def test_expired_token_stops_at_once_and_keeps_progress(onemap, tmp_path):
+    cache = tmp_path / "cache.csv"
+    fake = onemap(results={"1 AVE 1": [HIT]}, expired=["2 AVE 1"])
+    with pytest.raises(geocode.OneMapError, match="ONEMAP_TOKEN"):
+        geocode.geocode_addresses(addresses("1", "2", "3"), cache)
+    assert fake.queries == ["1 AVE 1", "2 AVE 1"]  # no retries, no further lookups
+    assert len(pd.read_csv(cache)) == 1

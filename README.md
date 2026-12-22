@@ -15,6 +15,10 @@ python build_dataset.py --sample 2000   # quick trial run (~15 min of geocoding)
 python build_dataset.py                 # full dataset
 ```
 
+OneMap needs a free account: [register](https://www.onemap.gov.sg/apidocs/register),
+get an access token, and set it as `ONEMAP_TOKEN` before building. Tokens expire
+after a few days; if one expires mid-run, set a new one and rerun to resume.
+
 The first full run geocodes ~10k+ unique addresses through OneMap (around an
 hour). Results are cached in `data/raw/`, so later runs take seconds.
 

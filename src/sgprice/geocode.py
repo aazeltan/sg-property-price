@@ -1,10 +1,12 @@
 """Geocode HDB addresses and MRT stations with Singapore's OneMap API.
 
-OneMap's search endpoint is free and needs no token. Results are cached to
+OneMap is free but needs an access token from a registered account. Set it in
+the ONEMAP_TOKEN environment variable (never commit it). Results are cached to
 CSV so each address is only looked up once (~10k unique blocks in total).
 """
 from __future__ import annotations
 
+import os
 import time
 from pathlib import Path
 
@@ -22,15 +24,23 @@ class OneMapError(RuntimeError):
     """OneMap could not be reached. Different from "reached, but no match"."""
 
 
+class OneMapAuthError(OneMapError):
+    """The access token is missing, wrong or expired."""
+
+
 def _search(query: str, page: int = 1) -> dict:
     """Query OneMap, retrying with backoff. Raises OneMapError if every attempt fails."""
     params = {"searchVal": query, "returnGeom": "Y", "getAddrDetails": "Y", "pageNum": page}
+    token = os.environ.get("ONEMAP_TOKEN")
+    headers = {"Authorization": f"Bearer {token}"} if token else {}
     error = None
     for attempt in range(3):
         if attempt:
             time.sleep(2 ** attempt)
         try:
-            resp = requests.get(SEARCH_URL, params=params, timeout=30)
+            resp = requests.get(SEARCH_URL, params=params, headers=headers, timeout=30)
+            if resp.status_code in (401, 403):  # retrying cannot fix a bad token
+                raise OneMapAuthError("OneMap rejected the request; set ONEMAP_TOKEN to a current token")
             resp.raise_for_status()
             data = resp.json()
             if "results" in data:
@@ -75,7 +85,7 @@ def geocode_addresses(df: pd.DataFrame, cache_path: Path = ADDRESS_CACHE) -> pd.
             error = exc
             failed += 1
             streak += 1
-        give_up = streak >= MAX_CONSECUTIVE_FAILURES
+        give_up = streak >= MAX_CONSECUTIVE_FAILURES or isinstance(error, OneMapAuthError)
         # save progress so a crash doesn't lose work
         if rows and (i % 200 == 0 or i == len(todo) or give_up):
             cache_path.parent.mkdir(parents=True, exist_ok=True)
@@ -84,7 +94,7 @@ def geocode_addresses(df: pd.DataFrame, cache_path: Path = ADDRESS_CACHE) -> pd.
             rows = []
             print(f"  geocoded {i}/{len(todo)}")
         if give_up:
-            raise OneMapError(f"Stopped after {streak} failures in a row; rerun to resume") from error
+            raise OneMapError(f"Stopped at {i}/{len(todo)}, progress saved; rerun to resume. {error}") from error
         time.sleep(REQUEST_DELAY_S)
     if failed:
         print(f"  WARNING: {failed} lookups failed and were not cached; rerun to retry them")
