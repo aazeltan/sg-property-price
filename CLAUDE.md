@@ -1,0 +1,57 @@
+# Project context for Claude Code
+
+## What this is
+A portfolio project for Aazel (Data Scientist at Meta, moving toward ML
+engineering / AI engineering roles). It predicts Singapore HDB resale flat
+prices, explains each prediction, and analyses how government cooling
+measures moved prices. It should read as an **MLE project, not a DS
+notebook**: clean code, tests, a deployed app, automated retraining.
+
+## Current status
+- **Phase 1 (data pipeline): code written, tests pass.** `build_dataset.py`
+  loads every CSV in `data/raw/resale/`, engineers features, geocodes
+  addresses with OneMap and writes `data/processed/hdb_resale_features.parquet`.
+- Verified on the real Jan 2017+ file (246,628 rows, 9,779 unique addresses).
+- **Not yet verified:** the OneMap geocoding and MRT-station lookup have never
+  been run against the live API, and the four pre-2017 CSVs (1990-2016) have
+  only been tested with synthetic rows in their formats. Run
+  `python build_dataset.py --sample 2000` first and fix whatever breaks.
+
+## Roadmap
+1. ~~Data pipeline~~ (needs the first live run, see above)
+2. Exploration and charts: price trends by town and flat type, lease decay,
+   a map, and a cooling-measures timeline. Adjust prices for inflation (or use
+   HDB's resale price index) before comparing across decades.
+3. Model: **time-based train/test split** (train on older sales, test on the
+   most recent months), linear baseline, then LightGBM; report MAE and MAPE;
+   prediction ranges via quantile regression. Likely train mainly on recent
+   years; the long history is mainly for analysis.
+4. SHAP explanations per prediction; policy-period analysis.
+5. FastAPI endpoint + Streamlit frontend, deployed to a free tier.
+6. LLM listing parser: paste listing text, extract structured fields, feed the
+   model. Build a hand-labelled eval set (~50 listings) and measure per-field
+   accuracy.
+7. GitHub Actions job: monthly data pull, retrain, drift monitoring.
+8. Polish: README with architecture diagram and results, demo video, post.
+Optional later: private condos using URA data.
+
+## Decisions and rules
+- **Never use `price_psf` as a model input.** price = psf x area, so it leaks
+  the target. It exists only for charts.
+- **Keep exact duplicate rows.** The 2017+ file has 319 of them; identical
+  flats can genuinely sell in the same block, month and price. Only identical
+  *files* are skipped.
+- Before Mar 2012 HDB dates sales by approval date, after by registration date
+  (`date_basis` column).
+- Remaining lease is missing before 2015; it is filled as 99 - flat age.
+- Do not scrape listing sites (PropertyGuru etc.); users paste listing text.
+- Start with HDB only. Add private property later, if at all.
+
+## Working conventions
+- Code lives in `src/sgprice/`; tests in `tests/` (run `python -m pytest`).
+- Add a test for every new feature or bug fix.
+- Raw and processed data are git-ignored; scripts must be able to rebuild
+  everything from the raw CSVs.
+- Aazel is a data scientist learning MLE practices: explain engineering
+  choices briefly when making them.
+- Aazel should check Meta's outside-work/IP policy before the repo goes public.
