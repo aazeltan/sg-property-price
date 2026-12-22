@@ -13,6 +13,7 @@ import streamlit as st
 
 sys.path.insert(0, str(Path(__file__).parent / "src"))
 
+from sgprice.listing import MAX_CHARS, connect  # noqa: E402
 from sgprice.service import PriceService, UnknownFlat, track_record  # noqa: E402
 
 MAP_DIR = Path("data/processed/price_map")
@@ -52,25 +53,86 @@ def signed(x: float) -> str:
     return ("+" if x >= 0 else "−\u2060") + rounded(abs(x))
 
 
-def pick_flat(service: PriceService) -> tuple | None:
+def read_text() -> None:
+    """Runs when the button is pressed, before the page is drawn, so it can set the block below."""
+    text = st.session_state["text"].strip()
+    if not text:
+        return
+    found = load_service().read_listing(text)
+    st.session_state["found"] = found
+    st.session_state["reads"] = st.session_state.get("reads", 0) + 1  # new keys, so old floor and size do not stick
+    st.session_state["address"] = found["draft"]["address"]
+
+
+def choose(address: str) -> None:
+    st.session_state["address"] = address
+
+
+def listing_box() -> None:
+    with st.expander("Paste a listing or describe a flat", icon=":material/content_paste:", expanded="found" not in st.session_state):
+        st.text_area("Listing", key="text", height=140, max_chars=MAX_CHARS, label_visibility="collapsed",
+                     placeholder="For example: 4rm at 684B CCK Crescent, 7th floor, 90 sqm, newly renovated, asking $520k")
+        st.button("Fill in the form", type="primary", on_click=read_text)
+        st.caption("The text is sent to Claude, an AI model by Anthropic, to be read. Phone numbers and emails are removed first."
+                   if connect() else "The AI reader is off, so a simpler one is used. Tidy listings work best.")
+
+
+def current_draft() -> dict | None:
+    """What the pasted text says about the block now chosen, or None if it is about another block."""
+    found, address = st.session_state.get("found"), st.session_state.get("address")
+    if not found or found["draft"]["address"] not in (None, address):
+        return None
+    return load_service().check_listing(found["listing"], address) if address else found["draft"]
+
+
+def show_questions(draft: dict) -> None:
+    if draft["questions"]:
+        st.info(md("**Please check**\n\n" + "\n".join(f"- {q}" for q in draft["questions"])), icon=":material/help:")
+    else:
+        st.success("Everything needed was in the text. Check it below.", icon=":material/check:")
+    for address in draft["similar_addresses"]:
+        st.button(address.title(), on_click=choose, args=(address,))
+
+
+def pick_flat(service: PriceService, draft: dict | None) -> tuple | None:
     address = st.selectbox(
         "Block and street", load_addresses(), index=None, placeholder="Type a block, for example 684B Choa Chu Kang",
-        format_func=str.title,
+        format_func=str.title, key="address",
     )
     if not address:
         st.caption("Can't find your block? It may be rental flats only, already demolished, or on a new street with no resales yet.")
         return None
+    draft = draft or {}
     options = service.finder.options(address)
-    types = list(options["flat_types"])
+    types, top = list(options["flat_types"]), options["max_floor"]
+    suffix = f"{address} {st.session_state.get('reads', 0)}"
+
+    def start(name: str, value: object) -> str:
+        """The widget's key, with its first value set. Later edits by the user are kept."""
+        key = f"{name} {suffix}"
+        st.session_state.setdefault(key, value)
+        return key
+
     a, b, c = st.columns(3)
-    flat_type = a.selectbox("Flat type", types, index=types.index("4 ROOM") if "4 ROOM" in types else 0,
-                            format_func=str.capitalize)
-    top = options["max_floor"]
-    floor = b.number_input(f"Floor (1 to {top})", 1, top, max(1, top // 2), key=f"floor {address}")
-    size = options["flat_types"][flat_type]
-    area = c.number_input("Size in sqm", 20, 400, round(size["median_area"]), key=f"area {address} {flat_type}",
-                          help=f"The median {flat_type.lower()} here is {size['median_area']:.0f} sqm")
+    first = draft.get("flat_type") or ("4 ROOM" if "4 ROOM" in types else types[0])
+    flat_type = a.selectbox("Flat type", types, format_func=str.capitalize, key=start("type", first))
+    floor = b.number_input(f"Floor (1 to {top})", 1, top, key=start("floor", draft.get("floor") or max(1, top // 2)))
+    median = options["flat_types"][flat_type]["median_area"]
+    area = c.number_input("Size in sqm", 20, 400, key=start(f"area {flat_type}", round(draft.get("area_sqm") or median)),
+                          help=f"The median {flat_type.lower()} here is {median:.0f} sqm")
     return address, flat_type, floor, area
+
+
+def show_asking(draft: dict, price: dict) -> None:
+    """The asking price against the estimate, and what the listing claims that the model cannot see."""
+    if draft["asking_price"]:
+        a = PriceService.compare_asking(draft["asking_price"], price)
+        where = {"above": "above the likely range", "below": "below the likely range", "inside": "inside the likely range"}
+        side = "above" if a["gap"] >= 0 else "below"
+        st.markdown(md(f"**Asking {rounded(a['asking_price'])}:** {abs(a['gap_pct']):.0f}% {side} the estimate, "
+                       f"{where[a['against_range']]}."))
+    if draft["highlights"]:
+        st.caption(f"The text also mentions: {', '.join(draft['highlights'])}. The estimate cannot see this.")
 
 
 def timeline(v: dict) -> alt.LayerChart:
@@ -125,7 +187,7 @@ def reasons_chart(v: dict) -> alt.LayerChart:
     ).properties(height=36 * len(data) + 10)
 
 
-def show_value(v: dict) -> None:
+def show_value(v: dict, draft: dict | None = None) -> None:
     f, p = v["flat"], v["price"]
     for warning in v["warnings"]:
         st.warning(warning, icon=":material/info:")
@@ -133,6 +195,8 @@ def show_value(v: dict) -> None:
     st.markdown(md(f"Likely between **{rounded(p['low'])}** and **{rounded(p['high'])}** at {v['market_month']} prices. "
                    f"{f['lease_years_left']:.0f} years of lease left, {f['mrt_km']:.1f} km from "
                    f"{f['nearest_mrt'].title()} MRT."))
+    if draft:
+        show_asking(draft, p)
 
     st.markdown("#### Why this price")
     st.markdown(md(f"Starting from the average flat sold ({rounded(v['average_flat'])}), these push the price up or down."))
@@ -199,9 +263,13 @@ st.title("What is this HDB flat worth?")
 price_tab, map_tab, record_tab = st.tabs(["Price a flat", "Price history map", "How accurate is it?"])
 with price_tab:
     try:
-        picked = pick_flat(load_service())
+        listing_box()
+        draft = current_draft()
+        if draft:
+            show_questions(draft)
+        picked = pick_flat(load_service(), draft)
         if picked:
-            show_value(load_service().value(*picked))
+            show_value(load_service().value(*picked), draft)
         else:
             st.markdown("Choose a block to see today's price, the reasons behind it, and a 5 and 10 year outlook.")
     except UnknownFlat as exc:

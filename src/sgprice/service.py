@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import re
 from pathlib import Path
 
@@ -9,9 +10,11 @@ import pandas as pd
 
 from sgprice.flats import FlatFinder, UnknownFlat
 from sgprice.geocode import normalise_road
+from sgprice.listing import Listing, ReadFailed, check, connect, read_with_claude, read_with_rules
 from sgprice.model import PriceModel
 from sgprice.outlook import Outlook
 
+log = logging.getLogger(__name__)
 MODEL_PATH = Path("models/price_model.joblib")
 REPORTS = Path("reports")
 SALES_SHOWN_FROM = 2017
@@ -44,6 +47,31 @@ class PriceService:
     @property
     def data_up_to(self) -> str:
         return f"{self.model.last_month:%b %Y}"
+
+    def read_listing(self, text: str) -> dict:
+        """What a pasted listing says, what to pre-fill and what to ask. Never raises for odd text."""
+        client = connect()
+        reader = "rules"
+        if client:
+            try:
+                listing, usage = read_with_claude(text, client)
+                reader = "claude"
+                log.info("listing read: %s tokens in, %s out", usage.input_tokens, usage.output_tokens)
+            except ReadFailed as exc:  # a worse reading beats an error page
+                log.warning("listing reader fell back to rules: %s", exc)
+        if reader == "rules":
+            listing = read_with_rules(text)
+        return {"read_by": reader, "listing": listing.model_dump(), "draft": self.check_listing(listing)}
+
+    def check_listing(self, listing: Listing | dict, chosen: str | None = None) -> dict:
+        return check(Listing.model_validate(listing), self.finder, chosen).model_dump()
+
+    @staticmethod
+    def compare_asking(asking: int, price: dict) -> dict:
+        """Where an asking price sits against the estimate and its range."""
+        position = "above" if asking > price["high"] else "below" if asking < price["low"] else "inside"
+        return {"asking_price": asking, "gap": asking - price["price"],
+                "gap_pct": round(100 * (asking / price["price"] - 1), 1), "against_range": position}
 
     def value(self, address: str, flat_type: str, floor: int, area: float | None = None) -> dict:
         """Price today, reasons, outlook, past sales and warnings. Raises UnknownFlat."""

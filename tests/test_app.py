@@ -3,6 +3,7 @@ import pandas as pd
 import pytest
 
 from sgprice.flats import FlatFinder, UnknownFlat
+from sgprice.listing import ReadFailed
 from sgprice.outlook import Outlook
 from sgprice.service import PriceService
 
@@ -86,6 +87,29 @@ def test_warnings(service):
     assert "lease as short" in service.value(f"0 {ROAD}", "5 ROOM", 5)["warnings"][-1]  # 54 years left
 
 
+@pytest.fixture(autouse=True)
+def no_key(monkeypatch):
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)  # tests never call the real API
+
+
+def test_reader_falls_back_when_the_ai_fails(service, monkeypatch):
+    def broken(*args):
+        raise ReadFailed("overloaded")
+
+    monkeypatch.setattr("sgprice.service.connect", lambda: object())
+    monkeypatch.setattr("sgprice.service.read_with_claude", broken)
+    found = service.read_listing(f"Blk 3 {ROAD}, 4 room")
+    assert found["read_by"] == "rules" and found["draft"]["address"] == "3 BEDOK NORTH AVENUE 1"
+
+
+def test_asking_price_against_the_range():
+    price = {"price": 500_000, "low": 480_000, "high": 520_000}
+    assert PriceService.compare_asking(550_000, price) == {
+        "asking_price": 550_000, "gap": 50_000, "gap_pct": 10.0, "against_range": "above"}
+    assert PriceService.compare_asking(510_000, price)["against_range"] == "inside"
+    assert PriceService.compare_asking(400_000, price)["against_range"] == "below"
+
+
 def test_api(service, monkeypatch):
     from fastapi.testclient import TestClient
 
@@ -100,6 +124,9 @@ def test_api(service, monkeypatch):
         assert missing.status_code == 404 and "current blocks" in missing.json()["detail"]
         assert client.post("/value", json={"address": "3 X", "flat_type": "4 ROOM", "floor": 0}).status_code == 422
         assert client.get("/flats", params={"address": f"3 {ROAD}"}).json()["max_floor"] == 12
+        read = client.post("/read-listing", json={"text": "Blk 3 Bedok North Ave 1, 4 room, 5th floor, 90 sqm"}).json()
+        assert read["read_by"] == "rules" and read["draft"]["questions"] == []
+        assert client.post("/read-listing", json={"text": "x" * 7000}).status_code == 422
         assert client.get("/track-record").json()["price"]["sales"] > 0
 
 
@@ -115,3 +142,25 @@ def test_page(service, monkeypatch):
     page.selectbox[0].select("3 BEDOK NORTH AVENUE 1").run()
     assert not page.exception
     assert any("today" in m.value for m in page.markdown)
+
+
+def test_page_fills_the_form_from_a_listing(service, monkeypatch):
+    import streamlit as st
+    from streamlit.testing.v1 import AppTest
+
+    st.cache_resource.clear()
+    st.cache_data.clear()
+    monkeypatch.setattr(PriceService, "load", staticmethod(lambda: service))
+    page = AppTest.from_file("../streamlit_app.py", default_timeout=30).run()
+    page.text_area[0].set_value("Blk 3 Bedok North Ave 1, 4 room, high floor, 88 sqm, renovated, $900k")
+    page.button[0].click().run()
+    assert not page.exception
+    assert page.selectbox[0].value == "3 BEDOK NORTH AVENUE 1"
+    assert [n.value for n in page.number_input] == [10, 88]
+    assert "high floor" in page.info[0].value
+    assert any("Asking" in m.value and "above the likely range" in m.value for m in page.markdown)
+    # The user's own correction stays, and another block forgets the listing
+    page.number_input[0].set_value(4).run()
+    assert page.number_input[0].value == 4
+    page.selectbox[0].select("3A BEDOK NORTH AVENUE 1").run()
+    assert not page.exception and not any("Asking" in m.value for m in page.markdown)

@@ -53,6 +53,10 @@ notebook**: clean code, tests, a deployed app, automated retraining.
 - Blocks with no past sale borrow facts (`FlatFinder._facts`): 5.3% error, about 3% too low,
   range holds 59%. Test changes on first-time sales, not random hidden blocks (too easy).
   About 450 newer blocks on streets with no resales are not offered; geocoding them needs a token.
+- **Listing reader: built, AI version not scored yet.** `listing.py`: Claude (or text patterns when there is no
+  `ANTHROPIC_API_KEY`) fills fields with only what the text says, then `check()` matches the block, converts units
+  and writes the questions. Keep maths and lookups out of the prompt. `evals/listings.jsonl`: 52 made-up listings
+  around real blocks. Change the prompt on `dev` only, score `test` once. Patterns: 37% of test listings ready to price.
 - Say "median", not "typical", in anything the user sees.
 
 - **5 and 10 year outlook: done** (`outlook.py`, backtest in `reports/outlook.json`).

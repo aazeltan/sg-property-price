@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field
 
 sys.path.insert(0, str(Path(__file__).parent / "src"))
 
+from sgprice.listing import MAX_CHARS  # noqa: E402
 from sgprice.service import PriceService, UnknownFlat, track_record  # noqa: E402
 
 
@@ -22,6 +23,10 @@ class Flat(BaseModel):
     flat_type: str = Field(examples=["4 ROOM"], max_length=30)
     floor: int = Field(examples=[8], ge=1, le=60)
     area_sqm: float | None = Field(None, description="Default: the block's median size", ge=20, le=400)
+
+
+class Text(BaseModel):
+    text: str = Field(examples=["4rm at 684B CCK Cres, 7th floor, 90 sqm, asking $520k"], min_length=1, max_length=MAX_CHARS)
 
 
 @asynccontextmanager
@@ -55,6 +60,12 @@ def flats(address: str, request: Request) -> dict:
 def value(flat: Flat, request: Request) -> dict:
     """Today's price with a range, reasons, and the 5 and 10 year outlook."""
     return request.app.state.service.value(flat.address, flat.flat_type, flat.floor, flat.area_sqm)
+
+
+@app.post("/read-listing")
+def read_listing(body: Text, request: Request) -> dict:
+    """Fields found in a pasted listing, ready for /value, and questions about what is missing."""
+    return request.app.state.service.read_listing(body.text)
 
 
 @app.get("/track-record")

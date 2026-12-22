@@ -53,6 +53,30 @@ says so when it happens.
 updates on every push. The trained model and the map are committed because the host only sees
 what is in git. Library versions are pinned, because a saved model may not load in another version.
 
+### Pasting a listing
+
+Paste a listing, or describe a flat in your own words, and the app fills in the form, asks about anything
+missing or impossible, and compares the asking price with the estimate.
+
+1. **Read.** A language model (Claude) fills a fixed set of fields with only what the text says.
+2. **Check.** Ordinary code converts units, matches the address to a real block and writes the questions. The
+   model does no maths and no lookups, so it cannot invent a block.
+
+Without a key, or if the service is down, a simpler reader built from text patterns is used instead. Phone numbers and
+emails are removed before anything is sent. To turn the AI reader on, set `ANTHROPIC_API_KEY` (online: in the
+app's Secrets). Never commit the key.
+
+`evals/listings.jsonl` has 52 labelled listings: 14 to develop on, 38 to test on. They are made up around
+real blocks, not copied from listing sites, so expect real ones to be somewhat harder.
+
+```bash
+python evals/run_listings.py --reader rules --split test
+python evals/run_listings.py --reader claude --split test   # needs the key, costs money
+```
+
+"Ready to price" means every field that affects the estimate is right. The text patterns manage 37% of the test
+listings (scores in `reports/listing_reader.json`).
+
 ## Price model
 
 ```bash
@@ -164,6 +188,8 @@ streamlit_app.py        the web page
 api.py                  the web service
 src/sgprice/service.py  everything the app can answer about one flat
 src/sgprice/flats.py    looks up town, lease and MRT distance from an address
+src/sgprice/listing.py  reads a pasted listing, checks it, asks what is missing
+evals/                  labelled listings and the script that scores the readers
 tests/                  unit tests
 ```
 

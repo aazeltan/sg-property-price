@@ -1,0 +1,158 @@
+{
+ "rules / test": {
+  "listings": 38,
+  "ready_to_price_pct": 36.8,
+  "all_fields_right_pct": 13.2,
+  "found": {
+   "kind": [
+    37,
+    38
+   ],
+   "block": [
+    22,
+    35
+   ],
+   "street": [
+    21,
+    36
+   ],
+   "flat_type": [
+    26,
+    35
+   ],
+   "floor": [
+    16,
+    28
+   ],
+   "floor_level": [
+    7,
+    8
+   ],
+   "area": [
+    31,
+    33
+   ],
+   "asking_price": [
+    20,
+    32
+   ],
+   "highlights": [
+    6,
+    12
+   ]
+  },
+  "left_blank": {
+   "block": [
+    3,
+    3
+   ],
+   "street": [
+    2,
+    2
+   ],
+   "flat_type": [
+    3,
+    3
+   ],
+   "floor": [
+    10,
+    10
+   ],
+   "floor_level": [
+    30,
+    30
+   ],
+   "area": [
+    4,
+    5
+   ],
+   "asking_price": [
+    5,
+    6
+   ],
+   "highlights": [
+    24,
+    26
+   ]
+  },
+  "failed_calls": 0
+ },
+ "rules / dev": {
+  "listings": 14,
+  "ready_to_price_pct": 64.3,
+  "all_fields_right_pct": 57.1,
+  "found": {
+   "kind": [
+    14,
+    14
+   ],
+   "block": [
+    12,
+    12
+   ],
+   "street": [
+    11,
+    12
+   ],
+   "flat_type": [
+    8,
+    11
+   ],
+   "floor": [
+    6,
+    8
+   ],
+   "floor_level": [
+    3,
+    3
+   ],
+   "area": [
+    10,
+    10
+   ],
+   "asking_price": [
+    6,
+    9
+   ],
+   "highlights": [
+    6,
+    6
+   ]
+  },
+  "left_blank": {
+   "block": [
+    2,
+    2
+   ],
+   "street": [
+    2,
+    2
+   ],
+   "flat_type": [
+    3,
+    3
+   ],
+   "floor": [
+    6,
+    6
+   ],
+   "floor_level": [
+    11,
+    11
+   ],
+   "area": [
+    4,
+    4
+   ],
+   "asking_price": [
+    5,
+    5
+   ],
+   "highlights": [
+    8,
+    8
+   ]
+  },
+  "failed_calls": 0
+ }
+}
