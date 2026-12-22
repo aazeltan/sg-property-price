@@ -9,6 +9,7 @@ sys.path.insert(0, str(Path(__file__).parents[1] / "src"))
 
 from sgprice.features import (  # noqa: E402
     add_basic_features,
+    add_building_features,
     add_location_features,
     haversine_km,
     parse_remaining_lease,
@@ -134,3 +135,16 @@ def test_nearest_mrt_only_counts_stations_open_at_sale():
     assert out["nearest_mrt"].tolist() == [None, "FAR", "FAR", "NEAR", "NEAR"]
     assert np.isnan(out.loc[0, "dist_mrt_km"])
     assert out.loc[3, "dist_mrt_km"] == pytest.approx(0.111, abs=0.001)
+
+
+def test_block_height_joins_despite_different_street_spelling(tmp_path):
+    from sgprice.official import load_buildings
+
+    (tmp_path / "hdb_buildings.csv").write_text(
+        "blk_no,street,max_floor_lvl\n"
+        "406,ANG MO KIO AVENUE 10,12\n"
+    )
+    out = add_building_features(add_basic_features(sample_rows()), load_buildings(tmp_path))
+    assert len(out) == 3
+    assert out.loc[0, "max_floor"] == 12
+    assert np.isnan(out.loc[1, "max_floor"])  # not in HDB's list

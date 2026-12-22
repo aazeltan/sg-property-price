@@ -22,7 +22,7 @@ def recent_sales_baseline(train: pd.DataFrame, test: pd.DataFrame, model: PriceM
         means = per_sqm.groupby([recent[k].astype(str) for k in keys]).mean().rename("mean").reset_index()
         found = test[keys].astype(str).merge(means, on=keys, how="left")["mean"].to_numpy()
         guess = guess.fillna(pd.Series(found, index=test.index))
-    return np.exp(guess + model.level_now).to_numpy() * test["floor_area_sqm"].to_numpy()
+    return np.exp(guess + model.market(test["t_months"])).to_numpy() * test["floor_area_sqm"].to_numpy()
 
 
 def linear_baseline(train: pd.DataFrame, test: pd.DataFrame, model: PriceModel) -> np.ndarray:
@@ -35,7 +35,7 @@ def linear_baseline(train: pd.DataFrame, test: pd.DataFrame, model: PriceModel) 
     )
     y = np.log(train["resale_price"]) - train["t_months"].map(model.level)
     fitted = make_pipeline(columns, Ridge(1.0)).fit(prepare(train), y)
-    return np.exp(fitted.predict(prepare(test)) + model.level_now)
+    return np.exp(fitted.predict(prepare(test)) + model.market(test["t_months"]))
 
 
 def walk_forward(sales: pd.DataFrame, start: str, end: str, step_months: int = 3, **params) -> pd.DataFrame:
@@ -50,7 +50,7 @@ def walk_forward(sales: pd.DataFrame, start: str, end: str, step_months: int = 3
         train = sales[sales["month"] < cutoff]
         test = sales[(sales["month"] >= cutoff) & (sales["month"] < stop)]
         model = PriceModel(**params).fit(train)
-        parts.append(test.join(model.predict(test)).assign(
+        parts.append(test.join(model.predict(test, test["t_months"])).assign(
             recent_sales=recent_sales_baseline(train, test, model), linear=linear_baseline(train, test, model),
         ))
         cutoff = stop

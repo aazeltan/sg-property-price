@@ -11,6 +11,8 @@ import re
 import numpy as np
 import pandas as pd
 
+from sgprice.geocode import normalise_road
+
 # Raffles Place MRT, a common proxy for the CBD
 CBD_LAT, CBD_LON = 1.2840, 103.8515
 HDB_LEASE_YEARS = 99
@@ -69,6 +71,13 @@ def add_basic_features(df: pd.DataFrame) -> pd.DataFrame:
     out["flat_model"] = out["flat_model"].str.title()
     out["price_psf"] = out["resale_price"] / (out["floor_area_sqm"] * 10.7639)  # analysis only
     return out
+
+
+def add_building_features(df: pd.DataFrame, buildings: pd.DataFrame) -> pd.DataFrame:
+    """Add the number of floors in the block. Demolished blocks are not in HDB's list, so stay blank."""
+    roads = {s: normalise_road(s) for s in df["street_name"].unique()}
+    out = df.assign(road=df["street_name"].map(roads))
+    return out.merge(buildings, on=["block", "road"], how="left", validate="many_to_one").drop(columns="road")
 
 
 def add_location_features(df: pd.DataFrame, coords: pd.DataFrame, mrt: pd.DataFrame) -> pd.DataFrame:

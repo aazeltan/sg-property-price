@@ -5,7 +5,7 @@ How it works:
 1. Work out how the whole market moved each month (`same_flat_index`).
 2. Divide that out, so a 2018 sale and a 2026 sale are on the same footing.
 3. LightGBM learns what a flat is worth relative to the market.
-4. Multiply by the latest market level to get today's price.
+4. Multiply by today's market level, estimated from the last few months.
 
 Tree models cannot predict above the prices they were trained on, so keeping the
 market separate matters when prices keep rising. It also gives the 5 and 10 year
@@ -24,10 +24,11 @@ from sgprice.history import same_flat_index
 
 TRAIN_FROM_YEAR = 2017
 CALIBRATION_MONTHS = 3
+MAX_MONTHS_AHEAD = 3  # beyond this, use the long-term outlook instead
 RANGE = 0.80  # the range should contain the real price this often
 
 CATEGORICAL = ["town", "flat_type", "flat_model"]
-NUMERIC = ["floor_area_sqm", "storey_mid", "remaining_lease_yrs", "lat", "lon", "dist_cbd_km", "dist_mrt_km"]
+NUMERIC = ["floor_area_sqm", "storey_mid", "remaining_lease_yrs", "lat", "lon", "dist_cbd_km", "dist_mrt_km", "max_floor"]
 # t_months lets the model give recent sales their own level. price_psf must never be here.
 FEATURES = CATEGORICAL + NUMERIC + ["t_months"]
 # All else equal, these can only push the price up
@@ -37,19 +38,33 @@ REASONS = {
     "Location": ["town", "lat", "lon", "dist_cbd_km"],
     "Distance to MRT": ["dist_mrt_km"],
     "Size and flat type": ["floor_area_sqm", "flat_type"],
-    "Floor level": ["storey_mid"],
+    "Floor level": ["storey_mid", "max_floor"],
     "Remaining lease": ["remaining_lease_yrs"],
     "Flat model": ["flat_model"],
 }
 
 PARAMS = dict(
-    n_estimators=700, learning_rate=0.06, num_leaves=127, min_child_samples=30,
-    subsample=0.8, subsample_freq=1, colsample_bytree=0.8, random_state=0, verbose=-1,
+    n_estimators=1000, learning_rate=0.04, num_leaves=255, min_child_samples=30,
+    subsample=0.8, subsample_freq=1, colsample_bytree=0.5, random_state=0, verbose=-1,
 )
 
 
+def market_now(level: pd.Series, months: pd.Series | int) -> pd.Series | float:
+    """Expected log market level in `months`, given the monthly levels known so far.
+
+    Starts from the average of the last 3 months, since one month alone is noisy.
+    That average is already a month or more old, so it also follows half of the
+    last 6 months' trend: following all of it overshoots when the market turns.
+    """
+    last = level.index[-1]
+    recent = level.iloc[-3:].mean()
+    trend = (recent - level.iloc[-9:-6].mean()) / 6 if len(level) >= 9 else 0.0
+    ahead = np.minimum(months - last, MAX_MONTHS_AHEAD) + 1  # +1: the average sits one month back
+    return recent + 0.5 * trend * ahead
+
+
 class PriceModel:
-    """Fit on past sales, then predict at the market level of the last months seen."""
+    """Fit on past sales, then predict at today's market level."""
 
     def __init__(self, **params):
         self.params = {**PARAMS, **params}
@@ -62,8 +77,6 @@ class PriceModel:
 
         level = np.log(same_flat_index(sales, period="t_months"))
         self.level = level.reindex(range(int(sales["t_months"].min()), self.t_now + 1)).ffill().bfill()
-        # Average the last 3 months, since one month alone is noisy
-        self.level_now = float(self.level.iloc[-3:].mean())
         y = np.log(sales["resale_price"]) - sales["t_months"].map(self.level)
 
         X = self._inputs(sales)
@@ -78,8 +91,8 @@ class PriceModel:
         self.low, self.high = (
             self._train(X[~recent], y[~recent], objective="quantile", alpha=a) for a in (tail, 1 - tail)
         )
-        frozen = self.level[self.level.index <= self.t_now - CALIBRATION_MONTHS].iloc[-3:].mean()
-        actual = np.log(sales["resale_price"])[recent] - frozen
+        known = self.level[self.level.index <= self.t_now - CALIBRATION_MONTHS]
+        actual = (np.log(sales["resale_price"]) - market_now(known, sales["t_months"]))[recent]
         miss = np.maximum(self.low.predict(X[recent]) - actual, actual - self.high.predict(X[recent]))
         self.widen = float(np.quantile(miss, RANGE))
         return self
@@ -97,14 +110,18 @@ class PriceModel:
         X["t_months"] = flats["t_months"] if "t_months" in flats else self.t_now
         return X[FEATURES]
 
-    def predict(self, flats: pd.DataFrame) -> pd.DataFrame:
-        """Price today with a low and high end. Any sale date in `flats` is ignored."""
+    def market(self, months: pd.Series | None = None):
+        """Log market level in the given months (t_months), or in the latest month."""
+        return market_now(self.level, self.t_now if months is None else months)
+
+    def predict(self, flats: pd.DataFrame, months: pd.Series | None = None) -> pd.DataFrame:
+        """Price with a low and high end, today or in `months` (t_months) just after."""
         X = self._inputs(flats.drop(columns="t_months", errors="ignore"))
         mid = self.point.predict(X)
         # the range always contains the prediction itself
         low = np.minimum(self.low.predict(X) - self.widen, mid)
         high = np.maximum(self.high.predict(X) + self.widen, mid)
-        out = np.exp(np.column_stack([mid, low, high]) + self.level_now)
+        out = np.exp(np.column_stack([mid, low, high]) + np.reshape(self.market(months), (-1, 1)))
         return pd.DataFrame(out, columns=["price", "low", "high"], index=flats.index)
 
     def explain(self, flats: pd.DataFrame) -> pd.DataFrame:
@@ -115,7 +132,7 @@ class PriceModel:
         """
         X = self._inputs(flats.drop(columns="t_months", errors="ignore"))
         shap = pd.DataFrame(self.point.predict(X, pred_contrib=True), columns=[*FEATURES, "base"], index=flats.index)
-        base = np.exp(shap["base"] + shap["t_months"] + self.level_now)
+        base = np.exp(shap["base"] + shap["t_months"] + self.market())
         logs = pd.DataFrame({name: shap[cols].sum(axis=1) for name, cols in REASONS.items()})
         total = logs.sum(axis=1)
         # The model works in logs, so effects multiply. This factor (the logarithmic

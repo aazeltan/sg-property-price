@@ -9,7 +9,7 @@ sys.path.insert(0, str(Path(__file__).parents[1] / "src"))
 
 from sgprice.evaluate import report, walk_forward  # noqa: E402
 from sgprice.flats import FlatFinder, UnknownFlat  # noqa: E402
-from sgprice.model import FEATURES, PriceModel  # noqa: E402
+from sgprice.model import FEATURES, PriceModel, market_now  # noqa: E402
 
 SMALL = dict(n_estimators=80, num_leaves=15, n_jobs=2)
 
@@ -28,7 +28,7 @@ def sales():
         "town": np.where(block < 15, "BEDOK", "BISHAN"), "flat_type": np.where(block % 2, "4 ROOM", "5 ROOM"),
         "flat_model": "Model A", "floor_area_sqm": np.where(block % 2, 90.0, 115.0) + rng.integers(-3, 4, n),
         "storey_mid": rng.choice([2.0, 5.0, 8.0, 11.0], n), "lease_commence_date": 1980 + block,
-        "lat": 1.30 + block / 1000, "lon": 103.8, "dist_cbd_km": 5.0, "dist_mrt_km": 0.5, "nearest_mrt": "X",
+        "lat": 1.30 + block / 1000, "lon": 103.8, "dist_cbd_km": 5.0, "dist_mrt_km": 0.5, "nearest_mrt": "X", "max_floor": 12.0,
     })
     df["year"] = df["month"].dt.year
     df["t_months"] = (df["year"] - 1990) * 12 + df["month"].dt.month - 1
@@ -54,6 +54,12 @@ def test_predicts_at_todays_market_level(sales, model):
     # prices rose 1% a month for 35 months; an old flat is priced at today's level
     ratio = (model.predict(old)["price"] / old["resale_price"]).median()
     assert ratio == pytest.approx(np.exp(0.34), rel=0.05)
+
+
+def test_market_follows_half_the_recent_trend():
+    level = pd.Series(np.arange(20) * 0.01)  # up 1% a month
+    assert market_now(level, 20) == pytest.approx(0.18 + 0.005 * 2)
+    assert market_now(level, 200) == market_now(level, 22)  # no long-term guessing
 
 
 def test_higher_floor_never_lowers_the_price(sales, model):
@@ -98,5 +104,7 @@ def test_finder_says_what_is_wrong(sales):
     finder = FlatFinder(sales)
     with pytest.raises(UnknownFlat, match="only: 4 ROOM"):
         finder.find("3", "Bedok North Ave 1", "5 ROOM", floor=2)
+    with pytest.raises(UnknownFlat, match="only has 12 floors"):
+        finder.find("3", "Bedok North Ave 1", "4 ROOM", floor=13)
     with pytest.raises(UnknownFlat, match="No past sales"):
         finder.find("999", "Bedok North Ave 1", "4 ROOM", floor=2)

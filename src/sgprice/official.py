@@ -11,11 +11,13 @@ import pandas as pd
 import requests
 
 from sgprice.download import _get_download_url
+from sgprice.geocode import normalise_road
 
 OFFICIAL_DIR = Path("data/raw/official")
 DATASETS = {
     "hdb_resale_index.csv": "d_14f63e595975691e7c24a27ae4c07c79",  # quarterly, 1Q2009 = 100
     "cpi_quarterly.csv": "d_8a55e3045aa0425b2309f1810a90cf45",  # 2024 = 100
+    "hdb_buildings.csv": "d_17f5382f26140b1fdae0ba2ef6239d2f",  # number of floors per block
     "planning_areas.geojson": "d_4765db0e87b9c86336792efe8a1f7a66",  # URA Master Plan 2019
 }
 
@@ -46,6 +48,16 @@ def load_cpi(folder: Path = OFFICIAL_DIR) -> pd.Series:
     wide = pd.read_csv(_ensure("cpi_quarterly.csv", folder)).set_index("DataSeries")
     wide.index = wide.index.str.strip()
     return yearly_mean(pd.to_numeric(wide.loc["All Items"], errors="coerce").dropna())
+
+
+def load_buildings(folder: Path = OFFICIAL_DIR) -> pd.DataFrame:
+    """Number of floors of each HDB block standing today."""
+    raw = pd.read_csv(_ensure("hdb_buildings.csv", folder), dtype={"blk_no": str})
+    return pd.DataFrame({
+        "block": raw["blk_no"],
+        "road": raw["street"].map(normalise_road),
+        "max_floor": raw["max_floor_lvl"].astype(float),
+    })
 
 
 def load_planning_areas(folder: Path = OFFICIAL_DIR) -> dict:

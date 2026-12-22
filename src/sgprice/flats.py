@@ -12,7 +12,7 @@ import pandas as pd
 from sgprice.features import HDB_LEASE_YEARS
 from sgprice.geocode import normalise_road
 
-BLOCK_FACTS = ["town", "lat", "lon", "dist_cbd_km", "dist_mrt_km", "nearest_mrt", "lease_commence_date"]
+BLOCK_FACTS = ["town", "lat", "lon", "dist_cbd_km", "dist_mrt_km", "nearest_mrt", "lease_commence_date", "max_floor"]
 
 
 class UnknownFlat(ValueError):
@@ -46,6 +46,8 @@ class FlatFinder:
             if len(types):
                 raise UnknownFlat(f"{block} {road} has no past {flat_type} sales, only: {', '.join(types)}") from None
             raise UnknownFlat(f"No past sales found for {block} {road}") from None
+        if floor > facts["max_floor"]:
+            raise UnknownFlat(f"{block} {road} only has {facts['max_floor']:.0f} floors")
         flat = facts.to_dict() | {
             "block": block, "street_name": road, "flat_type": flat_type,
             "floor_area_sqm": float(area or facts["typical_area"]),

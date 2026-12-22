@@ -12,8 +12,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent / "src"))
 
 from sgprice.download import load_resale  # noqa: E402
-from sgprice.features import add_basic_features, add_location_features  # noqa: E402
+from sgprice.features import add_basic_features, add_building_features, add_location_features  # noqa: E402
 from sgprice.geocode import fetch_mrt_stations, geocode_addresses  # noqa: E402
+from sgprice.official import load_buildings  # noqa: E402
 
 OUT_PATH = Path("data/processed/hdb_resale_features.parquet")
 
@@ -32,6 +33,7 @@ def main() -> None:
     mrt = fetch_mrt_stations()  # quick, so do it first: any OneMap problem shows up right away
     coords = geocode_addresses(df)
     df = add_location_features(df, coords, mrt)
+    df = add_building_features(df, load_buildings())
 
     missing = df["lat"].isna().mean()
     print(f"Addresses without coordinates: {missing:.1%}")

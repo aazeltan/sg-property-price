@@ -31,26 +31,50 @@ downloaded through the API.
 ## Price model
 
 ```bash
-python train.py     # test on the latest year, then train the final model (~90 seconds)
+python train.py     # test on the latest year, then train the final model (~3 minutes)
 python predict.py "1D Cantonment Rd" "5 ROOM" --floor 40
 ```
 
-Tested on all 25,316 sales in 2026, which played no part in building it. The model
+Tested on all 25,316 sales in 2026. Every design choice was made on 2025 sales. The model
 was retrained every 3 months on past sales only, as it would be in real use.
 
 | Method | Average error | Within 10% of the real price |
 |---|---|---|
-| **LightGBM (this model)** | **3.7% ($24.5k)** | **95%** |
-| Recent sales in the same block, adjusted for the market | 5.5% ($37.5k) | 86% |
-| Linear regression | 7.6% ($52.3k) | 72% |
+| **LightGBM (this model)** | **3.6% ($23.9k)** | **96%** |
+| Recent sales in the same block, adjusted for the market | 5.5% ($37.6k) | 86% |
+| Linear regression | 7.7% ($52.9k) | 71% |
 
 The price range is meant to contain the real price 80% of the time; in 2026 it did
 77% of the time. Errors are larger in towns with few or unusual sales, such as
-Marine Parade (6.0%) and Queenstown (5.0%). Full results: `reports/price_model.json`.
+Marine Parade (6.0%) and Queenstown (4.9%). Full results: `reports/price_model.json`.
 
 The market trend is removed before training and added back at prediction, because
 tree models cannot predict prices above those they have seen. Reasons are SHAP
 values in dollars. They explain the model, and do not prove what causes prices.
+
+### Choosing the model
+
+Average error on 2025 sales, retraining every quarter:
+
+| Version | Error |
+|---|---|
+| First version of LightGBM | 3.41% |
+| XGBoost, same information plus building facts | 3.40% |
+| LightGBM with bigger trees and block height | 3.32% |
+| **The same, following half of the recent market trend (used)** | **3.24%** |
+| CatBoost with the trend, but no pricing rules | 3.20% |
+| CatBoost with the trend and pricing rules | 3.50% |
+
+The pricing rules say a bigger, higher or longer-lease flat is never cheaper, all
+else equal. Without them CatBoost scores slightly better but breaks the rules for
+some flats, and it trains about 6 times slower. The gain did not justify that.
+
+Near-identical flats sold in the same quarter of 2025 differ by about 3.4%, so
+even a perfect model on this data would be off by roughly 2.5%.
+
+The 2026 score of the first version (3.66%) was already known when this version was
+built. Nothing was chosen using it, but sales from January 2027 will be the first
+completely fresh test.
 
 ## Data
 

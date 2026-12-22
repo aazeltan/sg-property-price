@@ -31,11 +31,17 @@ notebook**: clean code, tests, a deployed app, automated retraining.
 - **Today's price model: done.** `train.py` tests on the latest 12 months (retrain
   every 3 months, predict the next 3), then trains on everything and saves
   `models/price_model.joblib` (git-ignored). Scores are in `reports/price_model.json`.
-  2026 result: 3.66% average error ($24.5k), against 5.5% for recent same-block sales
-  and 7.6% for a linear model. The 80% range held 77% of the time.
+  2026 result: 3.55% average error ($23.9k), against 5.5% for recent same-block sales
+  and 7.7% for a linear model. The 80% range held 77% of the time.
 - Model choices were made on 2025 sales only. Keep that habit: choose on an earlier
   year and look at the final year once. Tried and dropped: recent nearby sales as an
-  input, and weighting recent sales more (no gain).
+  input, and weighting recent sales more (no gain). Second round (Dec 2026): XGBoost,
+  town-level market trends, units per block, rental share and shops gave nothing;
+  CatBoost only wins without the monotone rules (3.20% vs 3.24%). A correction from
+  past errors in the same block gives about 0.04 points: not used, too much machinery.
+- Floor on error is roughly 2.5% (twin flats differ by 3.4%), so stop tuning; new
+  information matters more. Test on Jan 2027+ sales next, as 2026 has been seen twice.
+- CatBoost with monotone rules needs a zero-mean target, or it is about 11% off.
 - `FlatFinder` only knows blocks and flat types with a past sale since 1990. New
   blocks need a fallback when the app is built.
 
