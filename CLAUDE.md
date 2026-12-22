@@ -13,10 +13,12 @@ notebook**: clean code, tests, a deployed app, automated retraining.
   addresses with OneMap and writes `data/processed/hdb_resale_features.parquet`.
 - Verified on all five real files, Jan 1990 to Dec 2026: 993,585 rows, 10,045
   unique addresses, no missing months or overlapping files.
-- **Not yet verified:** the OneMap geocoding and MRT-station lookup have never
-  succeeded against the live API. It returned 401 without a token on 22 Dec 2026,
-  so set `ONEMAP_TOKEN`. Then run `python build_dataset.py --sample 2000`
-  first and fix whatever breaks.
+- OneMap works live with a token (`ONEMAP_TOKEN`, expires after 3 days; never
+  commit it). Results only count if block and road both match, so demolished
+  blocks have no coordinates.
+- The station list is **today's** network (`UNOPENED` in `geocode.py` lists
+  stations to add as they open). Old sales therefore get distances to stations
+  that did not exist yet; add opening dates before using this for history.
 
 ## Roadmap
 1. ~~Data pipeline~~ (needs the first live run, see above)

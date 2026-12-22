@@ -9,7 +9,7 @@ sys.path.insert(0, str(Path(__file__).parents[1] / "src"))
 
 from sgprice import geocode  # noqa: E402
 
-HIT = {"SEARCHVAL": "X", "LATITUDE": "1.36", "LONGITUDE": "103.85", "POSTAL": "560406"}
+HIT = {"SEARCHVAL": "X", "BLK_NO": "1", "ROAD_NAME": "AVENUE 1", "LATITUDE": "1.36", "LONGITUDE": "103.85", "POSTAL": "560406"}
 
 
 class FakeOneMap:
@@ -50,7 +50,7 @@ def addresses(*blocks):
 
 def test_failed_lookup_is_retried_next_run(onemap, tmp_path):
     cache = tmp_path / "cache.csv"
-    results = {"1 AVE 1": [HIT], "2 AVE 1": [HIT]}
+    results = {"1 AVE 1": [HIT], "2 AVE 1": [{**HIT, "BLK_NO": "2"}]}
     onemap(results=results, down=["2 AVE"])
     assert geocode.geocode_addresses(addresses("1", "2"), cache)["block"].tolist() == ["1"]
 
@@ -71,10 +71,11 @@ def test_unknown_address_is_cached(onemap, tmp_path):
 
 def test_outage_stops_early_and_keeps_progress(onemap, tmp_path):
     cache = tmp_path / "cache.csv"
-    onemap(results={"1 AVE 1": [HIT]}, down=["9"])
+    fake = onemap(results={"1 AVE 1": [HIT]}, down=["9"])
     with pytest.raises(geocode.OneMapError):
-        geocode.geocode_addresses(addresses("1", *[f"9{i}" for i in range(20)]), cache)
+        geocode.geocode_addresses(addresses("1", *[f"9{i}" for i in range(60)]), cache)
     assert len(pd.read_csv(cache)) == 1
+    assert len(set(fake.queries)) == geocode.BATCH_SIZE  # later batches never sent
 
 
 @pytest.mark.parametrize("down", [["STATION"], ["LRT"], []])  # all fail, half fail, no matches
@@ -88,7 +89,7 @@ def test_mrt_failure_leaves_no_file(onemap, tmp_path, down):
 
 def test_mrt_stations_saved(onemap, tmp_path):
     path = tmp_path / "mrt.csv"
-    onemap(results={"MRT STATION": [{**HIT, "SEARCHVAL": "BISHAN MRT STATION"}, HIT]})
+    onemap(results={"MRT STATION": [{**HIT, "SEARCHVAL": "BISHAN MRT STATION (NS17)"}, HIT]})
     assert geocode.fetch_mrt_stations(path)["station"].tolist() == ["BISHAN MRT STATION"]
     assert path.exists()
 
@@ -105,5 +106,32 @@ def test_expired_token_stops_at_once_and_keeps_progress(onemap, tmp_path):
     fake = onemap(results={"1 AVE 1": [HIT]}, expired=["2 AVE 1"])
     with pytest.raises(geocode.OneMapError, match="ONEMAP_TOKEN"):
         geocode.geocode_addresses(addresses("1", "2", "3"), cache)
-    assert fake.queries == ["1 AVE 1", "2 AVE 1"]  # no retries, no further lookups
-    assert len(pd.read_csv(cache)) == 1
+    assert len(fake.queries) == 3  # each asked once, no retries
+    # the rejected address is left out so the next run retries it
+    assert pd.read_csv(cache, dtype={"block": str})["block"].tolist() == ["1", "3"]
+
+
+@pytest.mark.parametrize("block, street, result, ok", [
+    ("67", "C'WEALTH DR", ("67", "COMMONWEALTH DRIVE"), True),
+    ("1", "ST. GEORGE'S RD", ("1", "SAINT GEORGE'S ROAD"), True),
+    ("15", "HOLLAND DR", ("15", "HOLLAND GROVE DRIVE"), False),  # demolished; different road
+    ("7", "SELETAR WEST FARMWAY 6", ("11", "SELETAR WEST FARMWAY 7"), False),
+    ("308", "ANG MO KIO AVE 1", ("308C", "ANG MO KIO AVENUE 1"), True),  # rebuilt on the same site
+    ("30", "ANG MO KIO AVE 1", ("308", "ANG MO KIO AVENUE 1"), False),
+])
+def test_only_accepts_the_right_address(block, street, result, ok):
+    match = geocode._pick_match([{"BLK_NO": result[0], "ROAD_NAME": result[1]}], block, street)
+    assert (match is not None) == ok
+
+
+@pytest.mark.parametrize("name, expected", [
+    ("KHATIB MRT STATION (NS14)", "KHATIB MRT STATION"),
+    ("CITY HALL MRT STATION (EW13 / NS25)", "CITY HALL MRT STATION"),
+    ("JURONG EAST MRT STATION (JE5)", "JURONG EAST MRT STATION"),
+    ("DEFU MRT STATION (CR07)", None),  # not open yet
+    ("SUNGEI BEDOK MRT STATION (TE31 / DT37)", None),  # not open yet
+    ("MRT STATION (JS2)", None),
+    ("CAFE WOODLANDS MRT STATION", None),
+])
+def test_open_station(name, expected):
+    assert geocode._open_station(name) == expected
