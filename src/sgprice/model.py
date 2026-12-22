@@ -149,7 +149,7 @@ class PriceModel:
 
     def save(self, path: Path) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
-        joblib.dump(self, path, compress=3)
+        joblib.dump(self, path, compress=("xz", 6))  # a third smaller than the default, for git
 
     @staticmethod
     def load(path: Path) -> PriceModel:

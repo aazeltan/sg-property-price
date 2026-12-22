@@ -49,6 +49,10 @@ and flat types that sold for the first time in 2026: 5.3% average error with the
 the median size, about 3% too low on average, and the range held 59% of the time. The app
 says so when it happens.
 
+**Hosting:** Streamlit Community Cloud runs `streamlit_app.py` straight from this repo and
+updates on every push. The trained model and the map are committed because the host only sees
+what is in git. Library versions are pinned, because a saved model may not load in another version.
+
 ## Price model
 
 ```bash

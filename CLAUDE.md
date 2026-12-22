@@ -45,8 +45,11 @@ notebook**: clean code, tests, a deployed app, automated retraining.
 - **App: built, not online yet.** `streamlit_app.py` (page) and `api.py` (FastAPI) are thin
   layers over `PriceService` (`service.py`). Put new logic there, never in the page. The page
   calls it directly, not over HTTP, because Streamlit's free hosting runs one process
-  (Hugging Face appears to have dropped free Docker hosting in 2026). A host also needs
-  `models/price_model.joblib` and `data/processed/price_map/`, which are git-ignored.
+  (Hugging Face appears to have dropped free Docker hosting in 2026). `models/price_model.joblib`
+  (21 MB) and `data/processed/price_map/` are committed because the host only sees git.
+- Hosting target: Streamlit Community Cloud, Python 3.12, private repo so private app. Every
+  committed model adds 21 MB to git for good, so do not commit each retrain: when the monthly
+  job is built, move the model to GitHub Releases. Changing a pinned version means retraining.
 - Blocks with no past sale borrow facts (`FlatFinder._facts`): 5.3% error, about 3% too low,
   range holds 59%. Test changes on first-time sales, not random hidden blocks (too easy).
   About 450 newer blocks on streets with no resales are not offered; geocoding them needs a token.
