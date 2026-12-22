@@ -1,0 +1,493 @@
+{
+ "sales": 25316,
+ "period": [
+  "2026-01",
+  "2026-12"
+ ],
+ "model": {
+  "mae": 23858,
+  "mape": 3.55,
+  "median_pct": 2.72,
+  "within_5pct": 76.0,
+  "within_10pct": 95.5,
+  "bias_pct": 0.05
+ },
+ "recent_sales": {
+  "mae": 37560,
+  "mape": 5.5,
+  "median_pct": 4.25,
+  "within_5pct": 57.1,
+  "within_10pct": 86.1,
+  "bias_pct": 0.37
+ },
+ "linear": {
+  "mae": 52880,
+  "mape": 7.65,
+  "median_pct": 6.36,
+  "within_5pct": 40.4,
+  "within_10pct": 71.4,
+  "bias_pct": -3.99
+ },
+ "range": {
+  "contains_actual_pct": 77.3,
+  "median_width_pct": 11.1
+ },
+ "by": {
+  "flat_type": {
+   "1 ROOM": {
+    "sales": 9,
+    "mae": 11972,
+    "mape": 4.55,
+    "median_pct": 2.91,
+    "within_5pct": 66.7,
+    "within_10pct": 77.8,
+    "bias_pct": -1.88,
+    "range_contains_pct": 88.9
+   },
+   "2 ROOM": {
+    "sales": 718,
+    "mae": 13547,
+    "mape": 3.68,
+    "median_pct": 2.88,
+    "within_5pct": 73.8,
+    "within_10pct": 95.3,
+    "bias_pct": -0.31,
+    "range_contains_pct": 74.4
+   },
+   "3 ROOM": {
+    "sales": 5702,
+    "mae": 17658,
+    "mape": 3.89,
+    "median_pct": 2.96,
+    "within_5pct": 72.8,
+    "within_10pct": 93.5,
+    "bias_pct": 0.43,
+    "range_contains_pct": 77.3
+   },
+   "4 ROOM": {
+    "sales": 11018,
+    "mae": 22593,
+    "mape": 3.29,
+    "median_pct": 2.55,
+    "within_5pct": 78.8,
+    "within_10pct": 96.8,
+    "bias_pct": 0.07,
+    "range_contains_pct": 78.7
+   },
+   "5 ROOM": {
+    "sales": 6129,
+    "mae": 29542,
+    "mape": 3.6,
+    "median_pct": 2.79,
+    "within_5pct": 74.7,
+    "within_10pct": 95.5,
+    "bias_pct": -0.19,
+    "range_contains_pct": 74.6
+   },
+   "EXECUTIVE": {
+    "sales": 1729,
+    "mae": 36167,
+    "mape": 3.75,
+    "median_pct": 2.84,
+    "within_5pct": 74.0,
+    "within_10pct": 93.9,
+    "bias_pct": -0.32,
+    "range_contains_pct": 79.1
+   },
+   "MULTI GENERATION": {
+    "sales": 11,
+    "mae": 84166,
+    "mape": 6.61,
+    "median_pct": 4.24,
+    "within_5pct": 63.6,
+    "within_10pct": 72.7,
+    "bias_pct": -4.87,
+    "range_contains_pct": 54.5
+   }
+  },
+  "town": {
+   "ANG MO KIO": {
+    "sales": 888,
+    "mae": 24779,
+    "mape": 4.0,
+    "median_pct": 3.11,
+    "within_5pct": 70.4,
+    "within_10pct": 93.6,
+    "bias_pct": 0.29,
+    "range_contains_pct": 73.5
+   },
+   "BEDOK": {
+    "sales": 1365,
+    "mae": 26840,
+    "mape": 3.96,
+    "median_pct": 2.96,
+    "within_5pct": 71.4,
+    "within_10pct": 93.3,
+    "bias_pct": -0.34,
+    "range_contains_pct": 73.2
+   },
+   "BISHAN": {
+    "sales": 449,
+    "mae": 41613,
+    "mape": 4.67,
+    "median_pct": 3.54,
+    "within_5pct": 64.6,
+    "within_10pct": 89.3,
+    "bias_pct": -0.28,
+    "range_contains_pct": 72.8
+   },
+   "BUKIT BATOK": {
+    "sales": 1390,
+    "mae": 18272,
+    "mape": 3.07,
+    "median_pct": 2.31,
+    "within_5pct": 81.6,
+    "within_10pct": 97.6,
+    "bias_pct": 0.06,
+    "range_contains_pct": 79.6
+   },
+   "BUKIT MERAH": {
+    "sales": 937,
+    "mae": 34065,
+    "mape": 4.58,
+    "median_pct": 3.48,
+    "within_5pct": 64.5,
+    "within_10pct": 91.0,
+    "bias_pct": 0.03,
+    "range_contains_pct": 74.9
+   },
+   "BUKIT PANJANG": {
+    "sales": 805,
+    "mae": 21273,
+    "mape": 3.35,
+    "median_pct": 2.69,
+    "within_5pct": 77.4,
+    "within_10pct": 97.1,
+    "bias_pct": 0.26,
+    "range_contains_pct": 79.5
+   },
+   "BUKIT TIMAH": {
+    "sales": 62,
+    "mae": 42917,
+    "mape": 4.62,
+    "median_pct": 3.37,
+    "within_5pct": 66.1,
+    "within_10pct": 93.5,
+    "bias_pct": 0.14,
+    "range_contains_pct": 71.0
+   },
+   "CENTRAL AREA": {
+    "sales": 184,
+    "mae": 42819,
+    "mape": 4.93,
+    "median_pct": 3.85,
+    "within_5pct": 59.8,
+    "within_10pct": 85.9,
+    "bias_pct": -0.67,
+    "range_contains_pct": 66.3
+   },
+   "CHOA CHU KANG": {
+    "sales": 1049,
+    "mae": 17815,
+    "mape": 2.98,
+    "median_pct": 2.32,
+    "within_5pct": 82.3,
+    "within_10pct": 97.4,
+    "bias_pct": 0.2,
+    "range_contains_pct": 79.8
+   },
+   "CLEMENTI": {
+    "sales": 513,
+    "mae": 26479,
+    "mape": 3.9,
+    "median_pct": 3.05,
+    "within_5pct": 72.3,
+    "within_10pct": 93.8,
+    "bias_pct": -0.0,
+    "range_contains_pct": 76.2
+   },
+   "GEYLANG": {
+    "sales": 633,
+    "mae": 25144,
+    "mape": 4.06,
+    "median_pct": 3.1,
+    "within_5pct": 67.9,
+    "within_10pct": 93.5,
+    "bias_pct": -0.03,
+    "range_contains_pct": 74.9
+   },
+   "HOUGANG": {
+    "sales": 1266,
+    "mae": 23321,
+    "mape": 3.45,
+    "median_pct": 2.7,
+    "within_5pct": 77.3,
+    "within_10pct": 96.0,
+    "bias_pct": -0.02,
+    "range_contains_pct": 79.2
+   },
+   "JURONG EAST": {
+    "sales": 498,
+    "mae": 22321,
+    "mape": 3.95,
+    "median_pct": 3.16,
+    "within_5pct": 70.3,
+    "within_10pct": 95.2,
+    "bias_pct": 0.5,
+    "range_contains_pct": 77.9
+   },
+   "JURONG WEST": {
+    "sales": 1527,
+    "mae": 18508,
+    "mape": 3.36,
+    "median_pct": 2.68,
+    "within_5pct": 77.7,
+    "within_10pct": 96.6,
+    "bias_pct": 0.72,
+    "range_contains_pct": 77.5
+   },
+   "KALLANG/WHAMPOA": {
+    "sales": 760,
+    "mae": 29886,
+    "mape": 4.21,
+    "median_pct": 3.22,
+    "within_5pct": 70.8,
+    "within_10pct": 92.2,
+    "bias_pct": 0.13,
+    "range_contains_pct": 76.1
+   },
+   "MARINE PARADE": {
+    "sales": 139,
+    "mae": 39309,
+    "mape": 6.0,
+    "median_pct": 5.08,
+    "within_5pct": 48.9,
+    "within_10pct": 84.2,
+    "bias_pct": 0.71,
+    "range_contains_pct": 72.7
+   },
+   "PASIR RIS": {
+    "sales": 754,
+    "mae": 24484,
+    "mape": 3.17,
+    "median_pct": 2.45,
+    "within_5pct": 79.8,
+    "within_10pct": 96.3,
+    "bias_pct": -0.27,
+    "range_contains_pct": 80.6
+   },
+   "PUNGGOL": {
+    "sales": 1728,
+    "mae": 23135,
+    "mape": 3.3,
+    "median_pct": 2.55,
+    "within_5pct": 78.6,
+    "within_10pct": 96.5,
+    "bias_pct": -0.05,
+    "range_contains_pct": 76.5
+   },
+   "QUEENSTOWN": {
+    "sales": 816,
+    "mae": 38319,
+    "mape": 4.88,
+    "median_pct": 3.81,
+    "within_5pct": 63.2,
+    "within_10pct": 87.9,
+    "bias_pct": -0.26,
+    "range_contains_pct": 72.5
+   },
+   "SEMBAWANG": {
+    "sales": 865,
+    "mae": 18192,
+    "mape": 2.98,
+    "median_pct": 2.39,
+    "within_5pct": 81.0,
+    "within_10pct": 98.6,
+    "bias_pct": -0.04,
+    "range_contains_pct": 78.0
+   },
+   "SENGKANG": {
+    "sales": 1733,
+    "mae": 20507,
+    "mape": 3.01,
+    "median_pct": 2.4,
+    "within_5pct": 82.4,
+    "within_10pct": 98.2,
+    "bias_pct": 0.07,
+    "range_contains_pct": 79.6
+   },
+   "SERANGOON": {
+    "sales": 390,
+    "mae": 28374,
+    "mape": 3.91,
+    "median_pct": 3.01,
+    "within_5pct": 71.3,
+    "within_10pct": 93.6,
+    "bias_pct": -0.3,
+    "range_contains_pct": 79.5
+   },
+   "TAMPINES": {
+    "sales": 2128,
+    "mae": 22076,
+    "mape": 3.02,
+    "median_pct": 2.4,
+    "within_5pct": 82.4,
+    "within_10pct": 97.9,
+    "bias_pct": -0.32,
+    "range_contains_pct": 79.8
+   },
+   "TOA PAYOH": {
+    "sales": 1026,
+    "mae": 33629,
+    "mape": 4.4,
+    "median_pct": 3.57,
+    "within_5pct": 67.6,
+    "within_10pct": 91.6,
+    "bias_pct": -0.19,
+    "range_contains_pct": 70.2
+   },
+   "WOODLANDS": {
+    "sales": 1831,
+    "mae": 18174,
+    "mape": 3.02,
+    "median_pct": 2.4,
+    "within_5pct": 80.8,
+    "within_10pct": 98.1,
+    "bias_pct": 0.22,
+    "range_contains_pct": 79.0
+   },
+   "YISHUN": {
+    "sales": 1580,
+    "mae": 18735,
+    "mape": 3.31,
+    "median_pct": 2.57,
+    "within_5pct": 78.2,
+    "within_10pct": 96.9,
+    "bias_pct": 0.38,
+    "range_contains_pct": 80.3
+   }
+  },
+  "month": {
+   "2026-01": {
+    "sales": 2338,
+    "mae": 21099,
+    "mape": 3.26,
+    "median_pct": 2.53,
+    "within_5pct": 79.2,
+    "within_10pct": 97.0,
+    "bias_pct": 0.35,
+    "range_contains_pct": 79.9
+   },
+   "2026-02": {
+    "sales": 1661,
+    "mae": 21998,
+    "mape": 3.37,
+    "median_pct": 2.52,
+    "within_5pct": 77.7,
+    "within_10pct": 96.1,
+    "bias_pct": 0.52,
+    "range_contains_pct": 79.4
+   },
+   "2026-03": {
+    "sales": 2042,
+    "mae": 23070,
+    "mape": 3.58,
+    "median_pct": 2.73,
+    "within_5pct": 76.3,
+    "within_10pct": 95.1,
+    "bias_pct": 0.53,
+    "range_contains_pct": 75.5
+   },
+   "2026-04": {
+    "sales": 1933,
+    "mae": 21828,
+    "mape": 3.4,
+    "median_pct": 2.56,
+    "within_5pct": 77.2,
+    "within_10pct": 96.1,
+    "bias_pct": 0.38,
+    "range_contains_pct": 78.9
+   },
+   "2026-05": {
+    "sales": 2126,
+    "mae": 23881,
+    "mape": 3.65,
+    "median_pct": 2.75,
+    "within_5pct": 75.2,
+    "within_10pct": 94.6,
+    "bias_pct": 0.47,
+    "range_contains_pct": 75.6
+   },
+   "2026-06": {
+    "sales": 2124,
+    "mae": 24151,
+    "mape": 3.59,
+    "median_pct": 2.7,
+    "within_5pct": 75.1,
+    "within_10pct": 94.8,
+    "bias_pct": 0.5,
+    "range_contains_pct": 75.4
+   },
+   "2026-07": {
+    "sales": 2647,
+    "mae": 22770,
+    "mape": 3.46,
+    "median_pct": 2.73,
+    "within_5pct": 76.8,
+    "within_10pct": 96.2,
+    "bias_pct": -0.1,
+    "range_contains_pct": 79.6
+   },
+   "2026-08": {
+    "sales": 2517,
+    "mae": 24008,
+    "mape": 3.56,
+    "median_pct": 2.76,
+    "within_5pct": 75.5,
+    "within_10pct": 95.4,
+    "bias_pct": -0.16,
+    "range_contains_pct": 77.0
+   },
+   "2026-09": {
+    "sales": 2238,
+    "mae": 26785,
+    "mape": 3.75,
+    "median_pct": 2.96,
+    "within_5pct": 74.7,
+    "within_10pct": 94.4,
+    "bias_pct": -0.43,
+    "range_contains_pct": 76.4
+   },
+   "2026-10": {
+    "sales": 2167,
+    "mae": 25512,
+    "mape": 3.68,
+    "median_pct": 2.81,
+    "within_5pct": 74.3,
+    "within_10pct": 95.1,
+    "bias_pct": -0.18,
+    "range_contains_pct": 76.8
+   },
+   "2026-11": {
+    "sales": 2105,
+    "mae": 25768,
+    "mape": 3.64,
+    "median_pct": 2.84,
+    "within_5pct": 74.3,
+    "within_10pct": 95.3,
+    "bias_pct": -0.6,
+    "range_contains_pct": 76.2
+   },
+   "2026-12": {
+    "sales": 1418,
+    "mae": 25788,
+    "mape": 3.65,
+    "median_pct": 2.84,
+    "within_5pct": 75.1,
+    "within_10pct": 95.4,
+    "bias_pct": -0.72,
+    "range_contains_pct": 76.4
+   }
+  }
+ }
+}

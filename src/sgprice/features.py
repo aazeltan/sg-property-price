@@ -11,6 +11,8 @@ import re
 import numpy as np
 import pandas as pd
 
+from sgprice.geocode import normalise_road
+
 # Raffles Place MRT, a common proxy for the CBD
 CBD_LAT, CBD_LON = 1.2840, 103.8515
 HDB_LEASE_YEARS = 99
@@ -71,26 +73,46 @@ def add_basic_features(df: pd.DataFrame) -> pd.DataFrame:
     return out
 
 
+def add_building_features(df: pd.DataFrame, buildings: pd.DataFrame) -> pd.DataFrame:
+    """Add the number of floors in the block. Demolished blocks are not in HDB's list, so stay blank."""
+    roads = {s: normalise_road(s) for s in df["street_name"].unique()}
+    out = df.assign(road=df["street_name"].map(roads))
+    return out.merge(buildings[["block", "road", "max_floor"]], on=["block", "road"], how="left", validate="many_to_one").drop(columns="road")
+
+
 def add_location_features(df: pd.DataFrame, coords: pd.DataFrame, mrt: pd.DataFrame) -> pd.DataFrame:
-    """Join lat/lon and add distance to CBD and to the nearest MRT/LRT station."""
-    # Work out distances once per address, then join. ~10k addresses x ~200
-    # stations is tiny; ~1M sales x ~200 stations would need several GB.
-    loc = coords.copy()
+    """Join lat/lon and add distance to the CBD and to the nearest open MRT/LRT station.
+
+    Only stations already open at the start of the sale month count, so a 1995
+    sale never gets a distance to a station that did not exist yet.
+    """
+    # Work out distances once per address, then look them up per sale. ~10k addresses
+    # x ~200 stations is tiny; ~1M sales x ~200 stations would need several GB.
+    loc = coords.reset_index(drop=True)
     loc["block"] = loc["block"].astype(str)
     loc["lat"] = loc["lat"].astype(float)
     loc["lon"] = loc["lon"].astype(float)
     loc["dist_cbd_km"] = haversine_km(loc["lat"], loc["lon"], CBD_LAT, CBD_LON)
-    loc["dist_mrt_km"] = np.nan
-    loc["nearest_mrt"] = None
-
-    has_coords = loc["lat"].notna() & loc["lon"].notna()
-    if has_coords.any():
-        lat = loc.loc[has_coords, "lat"].to_numpy()[:, None]
-        lon = loc.loc[has_coords, "lon"].to_numpy()[:, None]
-        d = haversine_km(lat, lon, mrt["lat"].to_numpy()[None, :], mrt["lon"].to_numpy()[None, :])
-        idx = d.argmin(axis=1)
-        loc.loc[has_coords, "dist_mrt_km"] = d[np.arange(len(idx)), idx]
-        loc.loc[has_coords, "nearest_mrt"] = mrt["station"].to_numpy()[idx]
-
+    loc["_row"] = loc.index
     # many_to_one: fail loudly if an address appears twice, which would duplicate sales
-    return df.merge(loc, on=["block", "street_name"], how="left", validate="many_to_one")
+    out = df.merge(loc, on=["block", "street_name"], how="left", validate="many_to_one")
+
+    # With stations in opening order, column k of `nearest` is the closest of the
+    # first k+1 stations: the answer for any sale made when k+1 were open.
+    mrt = mrt.sort_values("opened", ignore_index=True)
+    d = haversine_km(
+        loc["lat"].to_numpy()[:, None], loc["lon"].to_numpy()[:, None],
+        mrt["lat"].to_numpy()[None, :], mrt["lon"].to_numpy()[None, :],
+    )
+    best = np.minimum.accumulate(d, axis=1)
+    is_new_best = d < np.concatenate([np.full((len(d), 1), np.inf), best[:, :-1]], axis=1)
+    nearest = np.maximum.accumulate(np.where(is_new_best, np.arange(d.shape[1]), 0), axis=1)
+
+    n_open = np.searchsorted(mrt["opened"].to_numpy(), out["month"].to_numpy(), side="right")
+    ok = (out["lat"].notna() & (n_open > 0)).to_numpy()
+    row, k = out.loc[ok, "_row"].astype(int).to_numpy(), n_open[ok] - 1
+    out["dist_mrt_km"] = np.nan
+    out["nearest_mrt"] = None
+    out.loc[ok, "dist_mrt_km"] = best[row, k]
+    out.loc[ok, "nearest_mrt"] = mrt["station"].to_numpy()[nearest[row, k]]
+    return out.drop(columns="_row")

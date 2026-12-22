@@ -16,27 +16,70 @@ notebook**: clean code, tests, a deployed app, automated retraining.
 - OneMap works live with a token (`ONEMAP_TOKEN`, expires after 3 days; never
   commit it). Results only count if block and road both match, so demolished
   blocks have no coordinates.
-- The station list is **today's** network (`UNOPENED` in `geocode.py` lists
-  stations to add as they open). Old sales therefore get distances to stations
-  that did not exist yet; add opening dates before using this for history.
+- MRT distances only count stations open at the start of the sale month. Dates
+  are in `src/sgprice/data/station_openings.csv` (from Wikipedia, one row per
+  station code). Stations not in it are treated as not open: add a row when one opens.
+- Sales in demolished blocks are kept with blank coordinates. Skip them only for
+  maps and MRT distances; do not fill them with guesses.
+- Planned: station announcement dates, to measure price effects before opening.
+
+- **Price history map: done.** `build_map.py` writes a static page to
+  `data/processed/price_map/`. Growth uses `same_flat_index` (same block and flat
+  type, adjusted for floor and size), not medians. It matches HDB's official
+  index: 0.99 correlation in yearly changes, both about 8.3x from 1990 to 2026.
+
+- **Today's price model: done.** `train.py` tests on the latest 12 months (retrain
+  every 3 months, predict the next 3), then trains on everything and saves
+  `models/price_model.joblib` (git-ignored). Scores are in `reports/price_model.json`.
+  2026 result: 3.55% average error ($23.9k), against 5.5% for recent same-block sales
+  and 7.7% for a linear model. The 80% range held 77% of the time.
+- Model choices were made on 2025 sales only. Keep that habit: choose on an earlier
+  year and look at the final year once. Tried and dropped: recent nearby sales as an
+  input, and weighting recent sales more (no gain). Second round (Dec 2026): XGBoost,
+  town-level market trends, units per block, rental share and shops gave nothing;
+  CatBoost only wins without the monotone rules (3.20% vs 3.24%). A correction from
+  past errors in the same block gives about 0.04 points: not used, too much machinery.
+- Floor on error is roughly 2.5% (twin flats differ by 3.4%), so stop tuning; new
+  information matters more. Test on Jan 2027+ sales next, as 2026 has been seen twice.
+- CatBoost with monotone rules needs a zero-mean target, or it is about 11% off.
+- **App: built, not online yet.** `streamlit_app.py` (page) and `api.py` (FastAPI) are thin
+  layers over `PriceService` (`service.py`). Put new logic there, never in the page. The page
+  calls it directly, not over HTTP, because Streamlit's free hosting runs one process
+  (Hugging Face appears to have dropped free Docker hosting in 2026). `models/price_model.joblib`
+  (21 MB) and `data/processed/price_map/` are committed because the host only sees git.
+- Hosting target: Streamlit Community Cloud, Python 3.12, private repo so private app. Every
+  committed model adds 21 MB to git for good, so do not commit each retrain: when the monthly
+  job is built, move the model to GitHub Releases. Changing a pinned version means retraining.
+- Blocks with no past sale borrow facts (`FlatFinder._facts`): 5.3% error, about 3% too low,
+  range holds 59%. Test changes on first-time sales, not random hidden blocks (too easy).
+  About 450 newer blocks on streets with no resales are not offered; geocoding them needs a token.
+- Say "median", not "typical", in anything the user sees.
+
+- **5 and 10 year outlook: done** (`outlook.py`, backtest in `reports/outlook.json`).
+  `same_flat_index` already includes average ageing, so never add the full lease loss on
+  top: only the difference from the average flat. The lease curve is forced to steepen as
+  the lease shortens; without that it got old blocks the wrong way round before 2017.
+  Ranges held from all 37 past starts (target 80%), but do not narrow them: only about 5
+  separate 5-year periods exist. Announced rule changes (e.g. SERS/VERS) are not modelled.
+
+## Goal (agreed with Aazel, Dec 2026)
+Describe a flat or paste a listing, and get: today's price with a range, a 5 and
+10 year outlook, and the reasons. Plus an interactive map and price history.
+Aimed at both MLE and AI engineering roles.
 
 ## Roadmap
-1. ~~Data pipeline~~ (needs the first live run, see above)
-2. Exploration and charts: price trends by town and flat type, lease decay,
-   a map, and a cooling-measures timeline. Adjust prices for inflation (or use
-   HDB's resale price index) before comparing across decades.
-3. Model: **time-based train/test split** (train on older sales, test on the
-   most recent months), linear baseline, then LightGBM; report MAE and MAPE;
-   prediction ranges via quantile regression. Likely train mainly on recent
-   years; the long history is mainly for analysis.
-4. SHAP explanations per prediction; policy-period analysis.
-5. FastAPI endpoint + Streamlit frontend, deployed to a free tier.
-6. LLM listing parser: paste listing text, extract structured fields, feed the
-   model. Build a hand-labelled eval set (~50 listings) and measure per-field
-   accuracy.
+1. ~~Data pipeline~~ (full live run done 22 Dec 2026)
+2. ~~Map and price history~~ (cooling-measures timeline still to add)
+3. ~~Today's price, with a range and SHAP reasons~~
+4. ~~Basic app~~ (FastAPI + Streamlit). Still to do: put it online on a free tier.
+5. LLM input: turn a listing or description into structured fields, ask for what
+   is missing. Hand-labelled eval set (~50 listings), per-field accuracy.
+6. ~~5 and 10 year outlook~~ (done early): ageing/lease effect plus low, middle and high market
+   scenarios. Never one confident number. Backtest it (e.g. stand in 2011,
+   forecast 2016 and 2021).
 7. GitHub Actions job: monthly data pull, retrain, drift monitoring.
-8. Polish: README with architecture diagram and results, demo video, post.
-Optional later: private condos using URA data.
+8. Policy and new-MRT analysis; README with architecture and results; demo video.
+Optional later: private condos and landed homes using URA data.
 
 ## Decisions and rules
 - **Never use `price_psf` as a model input.** price = psf x area, so it leaks
@@ -51,10 +94,14 @@ Optional later: private condos using URA data.
 - Start with HDB only. Add private property later, if at all.
 
 ## Working conventions
+- Aazel works alone and wants everything on `main`: commit and push there directly, no
+  feature branches or pull requests. The online app runs from `main`, so run the tests before every push.
 - Code lives in `src/sgprice/`; tests in `tests/` (run `python -m pytest`).
 - Add a test for every new feature or bug fix.
 - Raw and processed data are git-ignored; scripts must be able to rebuild
-  everything from the raw CSVs.
+  everything from the raw CSVs. Exception: the OneMap lookups
+  (`data/raw/geocode_cache.csv`, `mrt_stations.csv`) are committed, because they
+  take an hour and a token to rebuild. Commit them again when they grow.
 - Aazel is a data scientist learning MLE practices: explain engineering
   choices briefly when making them.
 - Aazel should check Meta's outside-work/IP policy before the repo goes public.

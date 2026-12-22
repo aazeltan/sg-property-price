@@ -124,14 +124,22 @@ def test_only_accepts_the_right_address(block, street, result, ok):
     assert (match is not None) == ok
 
 
-@pytest.mark.parametrize("name, expected", [
-    ("KHATIB MRT STATION (NS14)", "KHATIB MRT STATION"),
-    ("CITY HALL MRT STATION (EW13 / NS25)", "CITY HALL MRT STATION"),
-    ("JURONG EAST MRT STATION (JE5)", "JURONG EAST MRT STATION"),
-    ("DEFU MRT STATION (CR07)", None),  # not open yet
-    ("SUNGEI BEDOK MRT STATION (TE31 / DT37)", None),  # not open yet
-    ("MRT STATION (JS2)", None),
-    ("CAFE WOODLANDS MRT STATION", None),
-])
-def test_open_station(name, expected):
-    assert geocode._open_station(name) == expected
+def test_opening_dates_joined_by_code():
+    stations = pd.DataFrame({
+        "station": ["BISHAN", "BISHAN", "CITY HALL", "JURONG EAST", "DEFU"],
+        "codes": ["NS17", "CC15", "EW13 / NS25", "JE5", "CR07"],
+        "lat": 1.3, "lon": 103.8,
+    })
+    out = geocode.add_opening_dates(stations)
+    assert dict(zip(out["codes"], out["opened"].dt.strftime("%Y-%m-%d"))) == {
+        "NS17": "1987-11-07", "CC15": "2009-05-28",  # each line has its own date
+        "EW13 / NS25": "1987-12-12",
+        "JE5": "1988-11-05",  # listed under a future code but open since 1988
+    }  # Defu is not open, so it is dropped
+
+
+def test_openings_file_is_valid():
+    df = pd.read_csv(geocode.OPENINGS_PATH, parse_dates=["opened"])
+    assert df["code"].is_unique
+    assert df.notna().all().all()
+    assert df["opened"].min() == pd.Timestamp("1987-11-07")  # first MRT section

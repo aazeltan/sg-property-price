@@ -2,5 +2,13 @@
 __pycache__/
 .pytest_cache/
 data/raw/**/*.csv
-data/processed/
+data/raw/official/
+# saved OneMap lookups: small, slow to rebuild
+!data/raw/geocode_cache.csv
+!data/raw/mrt_stations.csv
+data/processed/*
 !data/raw/.gitkeep
+models/*
+# what the online app needs: a host only sees what is in git
+!models/price_model.joblib
+!data/processed/price_map/

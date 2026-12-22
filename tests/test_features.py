@@ -9,6 +9,7 @@ sys.path.insert(0, str(Path(__file__).parents[1] / "src"))
 
 from sgprice.features import (  # noqa: E402
     add_basic_features,
+    add_building_features,
     add_location_features,
     haversine_km,
     parse_remaining_lease,
@@ -73,7 +74,8 @@ def test_location_features():
     )
     mrt = pd.DataFrame(
         {"station": ["ANG MO KIO MRT STATION", "PUNGGOL MRT STATION"],
-         "lat": [1.3700, 1.4052], "lon": [103.8495, 103.9024]}
+         "lat": [1.3700, 1.4052], "lon": [103.8495, 103.9024],
+         "opened": pd.to_datetime(["1987-11-07", "2003-06-20"])}
     )
     out = add_location_features(df, coords, mrt)
     assert out.loc[0, "nearest_mrt"] == "ANG MO KIO MRT STATION"
@@ -113,6 +115,36 @@ def test_load_combines_old_and_new_formats(tmp_path):
 def test_location_join_rejects_duplicate_addresses():
     df = add_basic_features(sample_rows())
     row = {"block": "406", "street_name": "ANG MO KIO AVE 10", "lat": 1.36, "lon": 103.85, "postal": "1"}
-    mrt = pd.DataFrame({"station": ["A MRT STATION"], "lat": [1.37], "lon": [103.85]})
+    mrt = pd.DataFrame({"station": ["A MRT STATION"], "lat": [1.37], "lon": [103.85],
+                        "opened": pd.to_datetime(["1987-11-07"])})
     with pytest.raises(pd.errors.MergeError):
         add_location_features(df, pd.DataFrame([row, row]), mrt)
+
+
+def test_nearest_mrt_only_counts_stations_open_at_sale():
+    rows = sample_rows().iloc[[0] * 5].assign(month=["1987-01", "1995-06", "2003-06", "2003-07", "2010-01"])
+    coords = pd.DataFrame({"block": ["406"], "street_name": ["ANG MO KIO AVE 10"],
+                           "lat": [1.40], "lon": [103.90], "postal": ["1"]})
+    mrt = pd.DataFrame({
+        "station": ["NEAR", "FAR", "MIDDLE"], "lat": [1.401, 1.30, 1.41], "lon": [103.90] * 3,
+        "opened": pd.to_datetime(["2003-06-20", "1987-11-07", "2009-01-01"]),
+    })
+    out = add_location_features(add_basic_features(rows), coords, mrt)
+    # nothing open yet; then only FAR; NEAR counts from the month after it opens;
+    # MIDDLE opens later but is further away, so NEAR stays the nearest
+    assert out["nearest_mrt"].tolist() == [None, "FAR", "FAR", "NEAR", "NEAR"]
+    assert np.isnan(out.loc[0, "dist_mrt_km"])
+    assert out.loc[3, "dist_mrt_km"] == pytest.approx(0.111, abs=0.001)
+
+
+def test_block_height_joins_despite_different_street_spelling(tmp_path):
+    from sgprice.official import load_buildings
+
+    (tmp_path / "hdb_buildings.csv").write_text(
+        "blk_no,street,max_floor_lvl,year_completed\n"
+        "406,ANG MO KIO AVENUE 10,12,1979\n"
+    )
+    out = add_building_features(add_basic_features(sample_rows()), load_buildings(tmp_path))
+    assert len(out) == 3
+    assert out.loc[0, "max_floor"] == 12
+    assert np.isnan(out.loc[1, "max_floor"])  # not in HDB's list
