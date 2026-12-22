@@ -1,8 +1,7 @@
 # Project context for Claude Code
 
 ## What this is
-A portfolio project for Aazel (Data Scientist at Meta, moving toward ML
-engineering / AI engineering roles). It predicts Singapore HDB resale flat
+A personal portfolio project. It predicts Singapore HDB resale flat
 prices, explains each prediction, and analyses how government cooling
 measures moved prices. It should read as an **MLE project, not a DS
 notebook**: clean code, tests, a deployed app, automated retraining.
@@ -47,12 +46,12 @@ notebook**: clean code, tests, a deployed app, automated retraining.
 - Floor on error is roughly 2.5% (twin flats differ by 3.4%), so stop tuning; new
   information matters more. Test on Jan 2027+ sales next, as 2026 has been seen twice.
 - CatBoost with monotone rules needs a zero-mean target, or it is about 11% off.
-- **App: online since 22 Dec 2026 (private, only Aazel can open it).** `streamlit_app.py` (page) and `api.py` (FastAPI) are thin
+- **App: online since 22 Dec 2026 (set up as private).** `streamlit_app.py` (page) and `api.py` (FastAPI) are thin
   layers over `PriceService` (`service.py`). Put new logic there, never in the page. The page
   calls it directly, not over HTTP, because Streamlit's free hosting runs one process
   (Hugging Face appears to have dropped free Docker hosting in 2026). `models/price_model.joblib`
   (21 MB) and `data/processed/price_map/` are committed because the host only sees git.
-- Hosted on Streamlit Community Cloud, Python 3.12, private repo so private app. Every
+- Hosted on Streamlit Community Cloud, Python 3.12, repo was private at the time, now public: check who can open the app. Every
   committed model adds 21 MB to git for good, so do not commit each retrain: when the monthly
   job is built, move the model to GitHub Releases. Changing a pinned version means retraining.
 - Blocks with no past sale borrow facts (`FlatFinder._facts`): 5.3% error, about 3% too low,
@@ -79,10 +78,9 @@ notebook**: clean code, tests, a deployed app, automated retraining.
   usual growth. Cooling and high supply are one scenario because they came together. `train.py` writes
   `reports/real_index.json`, which must stay committed. The Plus/Prime discount is a slider, not an estimate.
 
-## Goal (agreed with Aazel, Dec 2026)
+## Goal (agreed Dec 2026)
 Describe a flat or paste a listing, and get: today's price with a range, a 5 and
 10 year outlook, and the reasons. Plus an interactive map and price history.
-Aimed at both MLE and AI engineering roles.
 
 ## Roadmap
 1. ~~Data pipeline~~ (full live run done 22 Dec 2026)
@@ -111,7 +109,7 @@ Optional later: private condos and landed homes using URA data.
 - Start with HDB only. Add private property later, if at all.
 
 ## Working conventions
-- Aazel works alone and wants everything on `main`: commit and push there directly, no
+- One person works on this and wants everything on `main`: commit and push there directly, no
   feature branches or pull requests. The online app runs from `main`, so run the tests before every push.
 - Code lives in `src/sgprice/`; tests in `tests/` (run `python -m pytest`).
 - Add a test for every new feature or bug fix.
@@ -119,6 +117,7 @@ Optional later: private condos and landed homes using URA data.
   everything from the raw CSVs. Exception: the OneMap lookups
   (`data/raw/geocode_cache.csv`, `mrt_stations.csv`) are committed, because they
   take an hour and a token to rebuild. Commit them again when they grow.
-- Aazel is a data scientist learning MLE practices: explain engineering
+- The owner is learning MLE practices: explain engineering
   choices briefly when making them.
-- Aazel should check Meta's outside-work/IP policy before the repo goes public.
+- **This repo is public** (seen 22 Dec 2026). Never commit personal details, keys or tokens. The README stays short; detail
+  goes in `docs/how-it-works.md`.
