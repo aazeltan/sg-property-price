@@ -21,25 +21,25 @@ ALL_TYPES = "ALL TYPES"
 FLAT_TYPES = ["2 ROOM", "3 ROOM", "4 ROOM", "5 ROOM", "EXECUTIVE"]
 
 
-def same_flat_index(sales: pd.DataFrame, min_sales: int = MIN_SALES) -> pd.Series:
-    """Yearly price level of the same flats, from one regression:
+def same_flat_index(sales: pd.DataFrame, min_sales: int = MIN_SALES, period: str = "year") -> pd.Series:
+    """Price level of the same flats by period (a column such as year or month), from one regression:
 
-        log(price) = block-and-type effect + year effect + b1*floor + b2*log(size)
+        log(price) = block-and-type effect + period effect + b1*floor + b2*log(size)
 
-    Returns exp(year effect), scaled so the first year is 1. Years with too few
-    sales are left out. Empty if there are not at least two usable years.
+    Returns exp(period effect), scaled so the first period is 1. Periods with too
+    few sales are left out. Empty if there are not at least two usable periods.
     """
-    counts = sales["year"].value_counts()
-    years = sorted(counts[counts >= min_sales].index)
-    s = sales[sales["year"].isin(years)]
-    if len(years) < 2:
+    counts = sales[period].value_counts()
+    periods = sorted(counts[counts >= min_sales].index)
+    s = sales[sales[period].isin(periods)]
+    if len(periods) < 2:
         return pd.Series(dtype=float)
 
-    group = s.groupby(["block", "street_name", "flat_type"], sort=False).ngroup().to_numpy()
+    group = s.groupby(["block", "street_name", "flat_type"], sort=False, observed=True).ngroup().to_numpy()
     y = np.log(s["resale_price"].to_numpy(dtype=float))
-    year = s["year"].to_numpy()
+    when = s[period].to_numpy()
     X = np.column_stack(
-        [(year == yr).astype(float) for yr in years[1:]]
+        [(when == p).astype(float) for p in periods[1:]]
         + [s["storey_mid"].to_numpy(dtype=float), np.log(s["floor_area_sqm"].to_numpy(dtype=float))]
     )
     # Subtracting each block's own mean removes the block effects, which avoids
@@ -51,7 +51,7 @@ def same_flat_index(sales: pd.DataFrame, min_sales: int = MIN_SALES) -> pd.Serie
 
     y, X = within(y), np.column_stack([within(c) for c in X.T])
     beta = np.linalg.lstsq(X.T @ X, X.T @ y, rcond=None)[0]
-    return pd.Series(np.exp(np.r_[0.0, beta[: len(years) - 1]]), index=years)
+    return pd.Series(np.exp(np.r_[0.0, beta[: len(periods) - 1]]), index=periods)
 
 
 def build_history(df: pd.DataFrame) -> pd.DataFrame:

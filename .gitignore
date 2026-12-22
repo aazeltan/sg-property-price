@@ -8,3 +8,4 @@ data/raw/official/
 !data/raw/mrt_stations.csv
 data/processed/
 !data/raw/.gitkeep
+models/

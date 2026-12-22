@@ -28,6 +28,17 @@ notebook**: clean code, tests, a deployed app, automated retraining.
   type, adjusted for floor and size), not medians. It matches HDB's official
   index: 0.99 correlation in yearly changes, both about 8.3x from 1990 to 2026.
 
+- **Today's price model: done.** `train.py` tests on the latest 12 months (retrain
+  every 3 months, predict the next 3), then trains on everything and saves
+  `models/price_model.joblib` (git-ignored). Scores are in `reports/price_model.json`.
+  2026 result: 3.66% average error ($24.5k), against 5.5% for recent same-block sales
+  and 7.6% for a linear model. The 80% range held 77% of the time.
+- Model choices were made on 2025 sales only. Keep that habit: choose on an earlier
+  year and look at the final year once. Tried and dropped: recent nearby sales as an
+  input, and weighting recent sales more (no gain).
+- `FlatFinder` only knows blocks and flat types with a past sale since 1990. New
+  blocks need a fallback when the app is built.
+
 ## Goal (agreed with Aazel, Dec 2026)
 Describe a flat or paste a listing, and get: today's price with a range, a 5 and
 10 year outlook, and the reasons. Plus an interactive map and price history.
@@ -36,9 +47,7 @@ Aimed at both MLE and AI engineering roles.
 ## Roadmap
 1. ~~Data pipeline~~ (full live run done 22 Dec 2026)
 2. ~~Map and price history~~ (cooling-measures timeline still to add)
-3. Today's price: **time-based train/test split**, linear baseline, then
-   LightGBM; report MAE and MAPE; ranges via quantile regression; SHAP reasons.
-   Train mainly on recent years.
+3. ~~Today's price, with a range and SHAP reasons~~
 4. Basic app online early (FastAPI + Streamlit, free tier) with both of the above.
 5. LLM input: turn a listing or description into structured fields, ask for what
    is missing. Hand-labelled eval set (~50 listings), per-field accuracy.
