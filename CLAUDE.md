@@ -94,6 +94,8 @@ Optional later: private condos and landed homes using URA data.
 - Start with HDB only. Add private property later, if at all.
 
 ## Working conventions
+- Aazel works alone and wants everything on `main`: commit and push there directly, no
+  feature branches or pull requests. The online app runs from `main`, so run the tests before every push.
 - Code lives in `src/sgprice/`; tests in `tests/` (run `python -m pytest`).
 - Add a test for every new feature or bug fix.
 - Raw and processed data are git-ignored; scripts must be able to rebuild
