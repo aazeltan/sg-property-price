@@ -169,3 +169,28 @@ def test_page_fills_the_form_from_a_listing(service, monkeypatch):
     assert page.number_input[0].value == 4
     page.selectbox[0].select("3A BEDOK NORTH AVENUE 1").run()
     assert not page.exception and not any("Asking" in m.value for m in page.markdown)
+
+
+def test_page_reloads_the_model_when_files_change(service, monkeypatch):
+    """The host swaps files under a running app. It once kept an old model and crashed."""
+    import os
+    from pathlib import Path
+
+    import streamlit as st
+    from streamlit.testing.v1 import AppTest
+
+    st.cache_resource.clear()
+    st.cache_data.clear()
+    loads = []
+    monkeypatch.setattr(PriceService, "load", staticmethod(lambda: loads.append(1) or service))
+    page = AppTest.from_file("../streamlit_app.py", default_timeout=30).run()
+    page.run()
+    assert len(loads) == 1  # normal visits share one copy
+    code = Path("src/sgprice/service.py")
+    before = code.stat()
+    try:
+        os.utime(code, ns=(before.st_atime_ns, before.st_mtime_ns + 10**9))
+        page.run()
+    finally:
+        os.utime(code, ns=(before.st_atime_ns, before.st_mtime_ns))
+    assert not page.exception and len(loads) == 2

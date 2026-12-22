@@ -14,7 +14,7 @@ import streamlit as st
 sys.path.insert(0, str(Path(__file__).parent / "src"))
 
 from sgprice.listing import MAX_CHARS, connect  # noqa: E402
-from sgprice.service import PriceService, UnknownFlat, track_record  # noqa: E402
+from sgprice.service import MODEL_PATH, PriceService, UnknownFlat, track_record  # noqa: E402
 
 MAP_DIR = Path("data/processed/price_map")
 BLUE, RED, GREY = "#257de0", "#ec4647", "#8a8984"  # readable on light and dark
@@ -22,21 +22,41 @@ BLUE, RED, GREY = "#257de0", "#ec4647", "#8a8984"  # readable on light and dark
 st.set_page_config(page_title="HDB resale prices", page_icon=":material/home_work:", layout="wide")
 
 
-@st.cache_resource(show_spinner="Loading the model")
-def load_service() -> PriceService:
+def version() -> tuple:
+    """Changes whenever the code, model, map or scores do. The host updates files while the app
+    runs, and without this Streamlit would keep using the old model and code from memory."""
+    files = [MODEL_PATH, *MAP_DIR.glob("*"), *Path("reports").glob("*.json"), *Path(__file__).parent.glob("src/sgprice/**/*.py")]
+    return tuple(sorted((str(f), f.stat().st_mtime_ns, f.stat().st_size) for f in files if f.exists()))
+
+
+# Only the latest copy is kept: two would not fit in the free host's memory
+@st.cache_resource(show_spinner="Loading the model", max_entries=1)
+def _service(version: tuple) -> PriceService:
     return PriceService.load()
 
 
-@st.cache_data
+def load_service() -> PriceService:
+    return _service(version())
+
+
+@st.cache_data(max_entries=1)
+def _addresses(version: tuple) -> list[str]:
+    return _service(version).finder.addresses()
+
+
 def load_addresses() -> list[str]:
-    return load_service().finder.addresses()
+    return _addresses(version())
 
 
-@st.cache_data
-def load_map() -> str:
+@st.cache_data(max_entries=1)
+def _map(version: tuple) -> str:
     page = (MAP_DIR / "index.html").read_text()
     data = (MAP_DIR / "data.js").read_text()
     return page.replace('<script src="data.js"></script>', f"<script>{data}</script>")
+
+
+def load_map() -> str:
+    return _map(version())
 
 
 def md(text: str) -> str:
