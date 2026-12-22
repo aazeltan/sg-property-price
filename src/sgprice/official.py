@@ -50,13 +50,21 @@ def load_cpi(folder: Path = OFFICIAL_DIR) -> pd.Series:
     return yearly_mean(pd.to_numeric(wide.loc["All Items"], errors="coerce").dropna())
 
 
+UNIT_COLUMNS = {
+    "1room_sold": "1 ROOM", "2room_sold": "2 ROOM", "3room_sold": "3 ROOM", "4room_sold": "4 ROOM",
+    "5room_sold": "5 ROOM", "exec_sold": "EXECUTIVE", "multigen_sold": "MULTI GENERATION",
+}
+
+
 def load_buildings(folder: Path = OFFICIAL_DIR) -> pd.DataFrame:
-    """Number of floors of each HDB block standing today."""
+    """One row per HDB block standing today: floors, year built, flat types sold to owners."""
     raw = pd.read_csv(_ensure("hdb_buildings.csv", folder), dtype={"blk_no": str})
     return pd.DataFrame({
         "block": raw["blk_no"],
         "road": raw["street"].map(normalise_road),
         "max_floor": raw["max_floor_lvl"].astype(float),
+        "year_built": raw["year_completed"].astype(int),
+        "flat_types": [tuple(t for c, t in UNIT_COLUMNS.items() if row.get(c, 0) > 0) for row in raw.to_dict("records")],
     })
 
 

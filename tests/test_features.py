@@ -141,8 +141,8 @@ def test_block_height_joins_despite_different_street_spelling(tmp_path):
     from sgprice.official import load_buildings
 
     (tmp_path / "hdb_buildings.csv").write_text(
-        "blk_no,street,max_floor_lvl\n"
-        "406,ANG MO KIO AVENUE 10,12\n"
+        "blk_no,street,max_floor_lvl,year_completed\n"
+        "406,ANG MO KIO AVENUE 10,12,1979\n"
     )
     out = add_building_features(add_basic_features(sample_rows()), load_buildings(tmp_path))
     assert len(out) == 3

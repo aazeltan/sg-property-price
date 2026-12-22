@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <title>HDB price history map</title>
-<meta name="claude:search" content="Interactive map of Singapore HDB resale prices from 1990 to today. Move a year slider, pick a flat type and compare towns by typical price or by growth of the same flats, with or without inflation. White page with an island map made of blue dots, one per block, plus line and bar charts for the chosen town.">
+<meta name="claude:search" content="Interactive map of Singapore HDB resale prices from 1990 to today. Move a year slider, pick a flat type and compare towns by median price or by growth of the same flats, with or without inflation. White page with an island map made of blue dots, one per block, plus line and bar charts for the chosen town.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,400;7..72,600&display=swap">
 <style>
@@ -42,11 +42,12 @@ tr.on td{font-weight:600}tr.on button{font-weight:600;color:var(--pick)}td.grow{
 .notes{columns:2;column-gap:40px}.notes p{break-inside:avoid;font-size:15px}
 @media(max-width:860px){.stage{grid-template-columns:minmax(0,1fr)}.notes{columns:1}}
 @media(max-width:560px){body{font-size:16px}table{font-size:14px}td.grow{width:30%}td.grow i{display:none}td.grow .track{justify-content:flex-end}#yr{font-size:32px}.time{gap:10px}}
+@media(max-width:385px){table{font-size:13px}th,td{padding-right:5px}}
 </style></head><body><main>
 <h1 id="head">How HDB resale prices have grown</h1>
 <p id="lede"></p>
 <div class="controls">
-<div class="lab">Colour the map by<div class="seg"><button id="mGrow" aria-pressed="true">Growth</button><button id="mPrice" aria-pressed="false">Typical price</button></div></div>
+<div class="lab">Colour the map by<div class="seg"><button id="mGrow" aria-pressed="true">Growth</button><button id="mPrice" aria-pressed="false">Median price</button></div></div>
 <label for="type">Flat type<select id="type"></select></label>
 <label for="base" id="baseLab">Growth since<select id="base"></select></label>
 <label class="check" for="real"><input type="checkbox" id="real">Remove inflation</label>
@@ -67,7 +68,7 @@ tr.on td{font-weight:600}tr.on button{font-weight:600;color:var(--pick)}td.grow{
 <section class="row"><h2>How to read this</h2><div class="notes">
 <p><b>Growth compares the same flats.</b> It looks at sales in the same block and flat type over time, and adjusts for floor and size. A plain average would also jump when many newer or bigger flats are sold in one year.</p>
 <p><b>It includes flats getting older.</b> Growth is what an owner in that block saw. Towns with older flats can look slower partly because their leases are running down.</p>
-<p><b>Typical price is the median sale</b> that year, with no adjustment. So it can move differently from growth.</p>
+<p><b>Median price is the middle sale</b> that year: half sold for more, half for less. It is not adjusted for anything. So it can move differently from growth.</p>
 <p><b>Dots are blocks.</b> Each appears in the year its lease began and takes its town's colour, not its own price. Only blocks that have had a resale are in the data, and a few demolished ones have no location.</p>
 <p><b>Grey means too few sales:</b> fewer than 20 of that flat type in one of the years. One-room and multi-generation flats are left out.</p>
 <p><b>Sources.</b> <span id="src"></span></p>
@@ -153,7 +154,7 @@ function draw(){
   $('yr').textContent=y;$('year').value=st.year;$('base').value=st.base;$('type').value=st.type;$('baseLab').hidden=false;
   $('mGrow').setAttribute('aria-pressed',st.mode==='grow');$('mPrice').setAttribute('aria-pressed',st.mode==='price');
   $('town').textContent=where;const n=cell(st.town)?.sales[st.year];$('sub').textContent=`${T}, ${n?n.toLocaleString()+' sales in '+y:'too few sales in '+y}`;
-  $('pair').innerHTML=`<div><b class="big">${money(p)}</b><span>typical price in ${y}${st.real?` (${Y[last]} dollars)`:''}</span></div><div><b class="big">${pct(g)}</b><span>same flats since ${by}${st.real?', inflation removed':''}</span></div>`;
+  $('pair').innerHTML=`<div><b class="big">${money(p)}</b><span>median price in ${y}${st.real?` (${Y[last]} dollars)`:''}</span></div><div><b class="big">${pct(g)}</b><span>same flats since ${by}${st.real?', inflation removed':''}</span></div>`;
   const get=f=>st.mode==='grow'?growth(st.town,st.year,f):price(st.town,st.year,f),tv=D.types.map(f=>[f,get(f)]),tm=Math.max(...tv.map(a=>Math.abs(a[1]??0)),.001);
   $('typesHead').textContent=st.mode==='grow'?`Growth by flat type in ${st.town===ALL?'Singapore':where}`:`Price by flat type in ${st.town===ALL?'Singapore':where}`;
   $('typesSub').textContent=st.mode==='grow'?`Same flats, ${by} to ${y}${st.real?', inflation removed':''}`:`Median sale in ${y}${st.real?`, in ${Y[last]} dollars`:''}`;
@@ -178,7 +179,7 @@ $('year').oninput=e=>{stop();set({year:+e.target.value})};$('type').onchange=e=>
 $('mGrow').onclick=()=>set({mode:'grow'});$('mPrice').onclick=()=>set({mode:'price'});
 $('rows').onclick=e=>{const b=e.target.closest('button');if(b){set({town:b.dataset.t===st.town?ALL:b.dataset.t});$('town').scrollIntoView({block:'center',behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'})}};
 const near=e=>{const r=cv.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;let best=24*24,k=-1;D.blocks.forEach((b,i)=>{if(b[2]>Y[st.year])return;const d=(pts[i][0]-x)**2+(pts[i][1]-y)**2;if(d<best){best=d;k=b[3]}});return[k<0?null:D.towns[k],x,y]};
-cv.onpointermove=e=>{const[t,x,y]=near(e),p=$('tip');cv.style.cursor=t?'pointer':'';if(!t||e.pointerType==='touch'){p.hidden=true;return}p.hidden=false;p.innerHTML=`<b>${money(price(t,st.year))}</b>${nice(t)}, typical ${typeName(st.type).toLowerCase()} price in ${Y[st.year]}<br>${pct(growth(t))} since ${Y[st.base]}`;p.style.left=Math.max(0,Math.min(W-225,x+14))+'px';p.style.top=y+16+'px'};
+cv.onpointermove=e=>{const[t,x,y]=near(e),p=$('tip');cv.style.cursor=t?'pointer':'';if(!t||e.pointerType==='touch'){p.hidden=true;return}p.hidden=false;p.innerHTML=`<b>${money(price(t,st.year))}</b>${nice(t)}, median ${typeName(st.type).toLowerCase()} price in ${Y[st.year]}<br>${pct(growth(t))} since ${Y[st.base]}`;p.style.left=Math.max(0,Math.min(W-225,x+14))+'px';p.style.top=y+16+'px'};
 cv.onpointerleave=()=>$('tip').hidden=true;cv.onclick=e=>{const[t]=near(e);set({town:t&&t!==st.town?t:ALL})};
 $('line').onpointermove=e=>{if(!L)return;const r=$('line').getBoundingClientRect();drawLine(Math.max(0,Math.min(last,Math.round((e.clientX-r.left-L.l)/(L.r-L.l)*last))))};$('line').onpointerleave=()=>drawLine();
 const ro=new ResizeObserver(()=>{if($('map').clientWidth!==W){size();draw()}});size();draw();ro.observe($('map'));

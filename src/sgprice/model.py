@@ -41,6 +41,7 @@ REASONS = {
     "Floor level": ["storey_mid", "max_floor"],
     "Remaining lease": ["remaining_lease_yrs"],
     "Flat model": ["flat_model"],
+    "Recent demand": ["t_months"],  # flats like this gaining or losing on the market lately
 }
 
 PARAMS = dict(
@@ -81,6 +82,9 @@ class PriceModel:
 
         X = self._inputs(sales)
         self.point = self._train(X, y, objective="regression")
+        # The average flat's price must not depend on which flat is asked about
+        sample = X.tail(5000).assign(t_months=self.t_now)
+        self.usual_demand = float(self.point.predict(sample, pred_contrib=True)[:, FEATURES.index("t_months")].mean())
 
         # Range: learn the low and high ends without the latest months, then use those
         # months to see how much wider it must be to hold up on sales it never saw
@@ -132,7 +136,8 @@ class PriceModel:
         """
         X = self._inputs(flats.drop(columns="t_months", errors="ignore"))
         shap = pd.DataFrame(self.point.predict(X, pred_contrib=True), columns=[*FEATURES, "base"], index=flats.index)
-        base = np.exp(shap["base"] + shap["t_months"] + self.market())
+        base = np.exp(shap["base"] + self.usual_demand + self.market())
+        shap["t_months"] -= self.usual_demand
         logs = pd.DataFrame({name: shap[cols].sum(axis=1) for name, cols in REASONS.items()})
         total = logs.sum(axis=1)
         # The model works in logs, so effects multiply. This factor (the logarithmic

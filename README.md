@@ -3,7 +3,7 @@
 Predicts HDB resale prices from flat details and location, explains each
 prediction, and looks at how government cooling measures moved prices.
 
-**Status:** data pipeline, price history map, price model and 5/10 year outlook done.
+**Status:** data pipeline, price history map, price model, 5/10 year outlook and app done (not online yet).
 
 ## Setup
 
@@ -27,6 +27,27 @@ Put every resale CSV from the
 into `data/raw/resale/` (any file names). All five files, 1990 to today, are
 combined automatically. If the folder is empty, the Jan 2017 onwards file is
 downloaded through the API.
+
+## App
+
+```bash
+python build_dataset.py && python build_map.py && python train.py   # once
+streamlit run streamlit_app.py    # the web page
+uvicorn api:app                   # the same answers as a web service, docs at /docs
+```
+
+Pick a block, flat type, floor and size to get today's price with a range, the reasons in
+dollars, past sales in the block and the 5 and 10 year outlook. Other tabs show the price
+history map and how accurate it all is.
+
+The page and the API are thin layers over one class, `PriceService`, saved as a single file
+with everything needed at run time (30 MB, loads in a second, about 0.1 seconds per flat).
+
+The app offers 10,131 blocks. 278 of them have never had a resale, so they borrow location from a
+neighbouring block, and size and flat model from flats of a similar age. Checked on blocks
+and flat types that sold for the first time in 2026: 5.3% average error with the real size, 5.6% with
+the median size, about 3% too low on average, and the range held 59% of the time. The app
+says so when it happens.
 
 ## Price model
 
@@ -92,7 +113,7 @@ Checked by standing in every year since 2001 and using only what was known then.
 average growth landed inside the range from all 21 starting years for 5 years, and all 16
 for 10 years. The range aims for 80%, so it is probably too wide, but those years overlap:
 there are only about 5 separate 5-year periods, too few to tighten it safely. The middle
-is a rough guide: typically 21% off after 5 years and 28% after 10. It missed the 2013 to 2018 fall (forecast +24%, actual -17%).
+is a rough guide: the median miss was 21% after 5 years and 28% after 10. It missed the 2013 to 2018 fall (forecast +24%, actual -17%).
 
 The scenario method was itself picked by comparing six on these same years. Full
 results: `reports/outlook.json`.
@@ -135,6 +156,9 @@ train.py, predict.py    train and test the price model; price one flat
 src/sgprice/model.py    price, range and reasons
 src/sgprice/evaluate.py tests on future sales, and the simple methods to beat
 src/sgprice/outlook.py  5 and 10 year scenarios, and their backtest
+streamlit_app.py        the web page
+api.py                  the web service
+src/sgprice/service.py  everything the app can answer about one flat
 src/sgprice/flats.py    looks up town, lease and MRT distance from an address
 tests/                  unit tests
 ```
@@ -144,7 +168,7 @@ tests/                  unit tests
 1. ~~Data pipeline~~
 2. ~~Map and price history~~
 3. ~~Today's price, with ranges and reasons~~
-4. App online: FastAPI + Streamlit
+4. App: ~~web page and API~~, then put it online
 5. Describe a flat in plain words: LLM parser with an eval set
 6. ~~5 and 10 year outlook with scenarios, backtested~~
 7. Monthly retraining and drift monitoring

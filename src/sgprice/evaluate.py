@@ -82,7 +82,7 @@ def report(results: pd.DataFrame) -> dict:
         "linear": score(actual, results["linear"]),
         "range": {
             "contains_actual_pct": round(float(inside.mean() * 100), 1),
-            "typical_width_pct": round(float(((results["high"] - results["low"]) / results["price"]).median() * 100), 1),
+            "median_width_pct": round(float(((results["high"] - results["low"]) / results["price"]).median() * 100), 1),
         },
         "by": {
             name: {str(k): {"sales": len(g), **score(g["resale_price"], g["price"]),

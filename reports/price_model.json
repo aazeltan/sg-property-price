@@ -30,7 +30,7 @@
  },
  "range": {
   "contains_actual_pct": 77.3,
-  "typical_width_pct": 11.1
+  "median_width_pct": 11.1
  },
  "by": {
   "flat_type": {

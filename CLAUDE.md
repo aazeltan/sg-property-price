@@ -42,8 +42,15 @@ notebook**: clean code, tests, a deployed app, automated retraining.
 - Floor on error is roughly 2.5% (twin flats differ by 3.4%), so stop tuning; new
   information matters more. Test on Jan 2027+ sales next, as 2026 has been seen twice.
 - CatBoost with monotone rules needs a zero-mean target, or it is about 11% off.
-- `FlatFinder` only knows blocks and flat types with a past sale since 1990. New
-  blocks need a fallback when the app is built.
+- **App: built, not online yet.** `streamlit_app.py` (page) and `api.py` (FastAPI) are thin
+  layers over `PriceService` (`service.py`). Put new logic there, never in the page. The page
+  calls it directly, not over HTTP, because Streamlit's free hosting runs one process
+  (Hugging Face appears to have dropped free Docker hosting in 2026). A host also needs
+  `models/price_model.joblib` and `data/processed/price_map/`, which are git-ignored.
+- Blocks with no past sale borrow facts (`FlatFinder._facts`): 5.3% error, about 3% too low,
+  range holds 59%. Test changes on first-time sales, not random hidden blocks (too easy).
+  About 450 newer blocks on streets with no resales are not offered; geocoding them needs a token.
+- Say "median", not "typical", in anything the user sees.
 
 - **5 and 10 year outlook: done** (`outlook.py`, backtest in `reports/outlook.json`).
   `same_flat_index` already includes average ageing, so never add the full lease loss on
@@ -61,7 +68,7 @@ Aimed at both MLE and AI engineering roles.
 1. ~~Data pipeline~~ (full live run done 22 Dec 2026)
 2. ~~Map and price history~~ (cooling-measures timeline still to add)
 3. ~~Today's price, with a range and SHAP reasons~~
-4. Basic app online early (FastAPI + Streamlit, free tier) with both of the above.
+4. ~~Basic app~~ (FastAPI + Streamlit). Still to do: put it online on a free tier.
 5. LLM input: turn a listing or description into structured fields, ask for what
    is missing. Hand-labelled eval set (~50 listings), per-field accuracy.
 6. ~~5 and 10 year outlook~~ (done early): ageing/lease effect plus low, middle and high market

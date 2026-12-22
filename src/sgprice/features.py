@@ -77,7 +77,7 @@ def add_building_features(df: pd.DataFrame, buildings: pd.DataFrame) -> pd.DataF
     """Add the number of floors in the block. Demolished blocks are not in HDB's list, so stay blank."""
     roads = {s: normalise_road(s) for s in df["street_name"].unique()}
     out = df.assign(road=df["street_name"].map(roads))
-    return out.merge(buildings, on=["block", "road"], how="left", validate="many_to_one").drop(columns="road")
+    return out.merge(buildings[["block", "road", "max_floor"]], on=["block", "road"], how="left", validate="many_to_one").drop(columns="road")
 
 
 def add_location_features(df: pd.DataFrame, coords: pd.DataFrame, mrt: pd.DataFrame) -> pd.DataFrame:

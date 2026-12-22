@@ -1,0 +1,117 @@
+import numpy as np
+import pandas as pd
+import pytest
+
+from sgprice.flats import FlatFinder, UnknownFlat
+from sgprice.outlook import Outlook
+from sgprice.service import PriceService
+
+ROAD = "Bedok Nth Ave 1"
+
+
+@pytest.fixture(scope="module")
+def finder(sales, buildings):
+    return FlatFinder(sales, buildings)
+
+
+@pytest.fixture(scope="module")
+def service(sales, buildings, finder, model):
+    outlook = Outlook()
+    outlook.inflation, outlook.real_growth = 0.02, 0.01
+    outlook.market_sd, outlook.flat_sd, outlook.usual_ageing = {5: 0.2, 10: 0.3}, {5: 0.1, 10: 0.1}, {5: 0.05, 10: 0.1}
+    outlook.curve = np.arange(100) * 0.01
+    return PriceService(model, outlook, finder, sales)
+
+
+def test_finder_fills_in_the_block_facts(finder):
+    flat = finder.find("3 Bedok North Avenue 1", "4 room", floor=10).iloc[0]
+    assert flat["town"] == "BEDOK" and flat["borrowed_from"] is None
+    assert flat["storey_mid"] == 11  # floors 10 to 12
+    assert flat["floor_area_sqm"] == 90
+    assert flat["remaining_lease_yrs"] == pytest.approx(1983 + 99 - 2024 - 11 / 12)
+
+
+def test_new_block_borrows_from_a_neighbour_but_keeps_its_own_lease(finder):
+    flat = finder.find(f"3A {ROAD}", "4 ROOM", floor=15).iloc[0]
+    assert flat["borrowed_from"].endswith("BEDOK NORTH AVENUE 1")
+    assert flat["town"] in ("BEDOK", "BISHAN") and flat["max_floor"] == 20
+    assert flat["remaining_lease_yrs"] == pytest.approx(2021 + 99 - 2024 - 11 / 12)
+
+
+def test_new_block_takes_its_size_from_flats_of_its_own_age(sales, buildings):
+    # The street only has old 90 sqm blocks; a new block elsewhere in town has 80 sqm flats
+    newer = sales[sales["block"] == "3"].assign(
+        block="7", street_name="OTHER RD", lease_commence_date=2019, floor_area_sqm=80.0, flat_model="New")
+    extra = buildings[buildings["block"] == "3"].assign(block="7", road="OTHER ROAD", year_built=2018)
+    finder = FlatFinder(pd.concat([sales, newer]), pd.concat([buildings, extra]))
+    flat = finder.find(f"3A {ROAD}", "4 ROOM", floor=5).iloc[0]
+    assert (flat["floor_area_sqm"], flat["flat_model"]) == (80, "New")
+    assert flat["borrowed_from"].endswith("BEDOK NORTH AVENUE 1")  # the place still comes from the street
+
+
+@pytest.mark.parametrize(("address", "flat_type", "floor", "message"), [
+    (f"3 {ROAD}", "5 ROOM", 2, "only: 4 ROOM"),
+    (f"3 {ROAD}", "4 ROOM", 13, "between 1 and 12"),
+    (f"999 {ROAD}", "4 ROOM", 2, "current blocks"),
+    (f"90 {ROAD}", "4 ROOM", 2, "rental flats"),
+    ("1 New Street", "4 ROOM", 2, "no past 4 ROOM sales"),
+    ("", "4 ROOM", 2, "current blocks"),
+])
+def test_finder_says_what_is_wrong(finder, address, flat_type, floor, message):
+    with pytest.raises(UnknownFlat, match=message):
+        finder.find(address, flat_type, floor)
+
+
+def test_only_blocks_we_can_price_are_offered(finder):
+    offered = finder.addresses()
+    assert "3A BEDOK NORTH AVENUE 1" in offered
+    assert all(finder.options(address)["flat_types"] for address in offered)
+    assert "90 BEDOK NORTH AVENUE 1" not in offered and "1 NEW STREET" not in offered
+    # the new block has 3-room flats too, but nothing on the street to compare them with
+    assert list(finder.options(f"3A {ROAD}")["flat_types"]) == ["4 ROOM"]
+
+
+def test_value_adds_up_and_lists_past_sales(service, sales):
+    v = service.value(f"3 {ROAD}", "4 ROOM", 5)
+    assert v["average_flat"] + sum(v["reasons"].values()) == pytest.approx(v["price"]["price"], abs=5)
+    assert len(v["past_sales"]) == (sales["block"] == "3").sum()
+    assert v["past_sales"][0]["month"] == "2024-12"
+    assert [o["years"] for o in v["outlook"]] == [5, 10]
+    assert not v["warnings"]
+
+
+def test_warnings(service):
+    assert "No 4 ROOM has resold" in service.value(f"3A {ROAD}", "4 ROOM", 5)["warnings"][0]
+    assert "unusual" in service.value(f"3 {ROAD}", "4 ROOM", 5, area=200)["warnings"][0]
+    assert "lease as short" in service.value(f"0 {ROAD}", "5 ROOM", 5)["warnings"][-1]  # 54 years left
+
+
+def test_api(service, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    import api
+
+    monkeypatch.setattr(PriceService, "load", staticmethod(lambda: service))
+    with TestClient(api.app) as client:
+        assert client.get("/health").json() == {"status": "ok", "data_up_to": "Dec 2024"}
+        good = client.post("/value", json={"address": f"3 {ROAD}", "flat_type": "4 ROOM", "floor": 5})
+        assert good.status_code == 200 and good.json()["price"]["low"] < good.json()["price"]["high"]
+        missing = client.post("/value", json={"address": "999 Nowhere", "flat_type": "4 ROOM", "floor": 5})
+        assert missing.status_code == 404 and "current blocks" in missing.json()["detail"]
+        assert client.post("/value", json={"address": "3 X", "flat_type": "4 ROOM", "floor": 0}).status_code == 422
+        assert client.get("/flats", params={"address": f"3 {ROAD}"}).json()["max_floor"] == 12
+        assert client.get("/track-record").json()["price"]["sales"] > 0
+
+
+def test_page(service, monkeypatch):
+    import streamlit as st
+    from streamlit.testing.v1 import AppTest
+
+    st.cache_resource.clear()
+    st.cache_data.clear()
+    monkeypatch.setattr(PriceService, "load", staticmethod(lambda: service))
+    page = AppTest.from_file("../streamlit_app.py", default_timeout=30).run()
+    assert not page.exception
+    page.selectbox[0].select("3 BEDOK NORTH AVENUE 1").run()
+    assert not page.exception
+    assert any("today" in m.value for m in page.markdown)

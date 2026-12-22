@@ -2,7 +2,7 @@
 
 Two different measures, because each answers its own question:
 
-- typical price: the median of actual sale prices that year.
+- median price: the median of actual sale prices that year.
 - index: how the price of the *same flats* changed. A plain average also moves
   when the mix changes (say, many new flats sell in one year), so we compare
   sales within the same block and flat type, adjusted for floor and size.
