@@ -45,6 +45,13 @@ notebook**: clean code, tests, a deployed app, automated retraining.
 - `FlatFinder` only knows blocks and flat types with a past sale since 1990. New
   blocks need a fallback when the app is built.
 
+- **5 and 10 year outlook: done** (`outlook.py`, backtest in `reports/outlook.json`).
+  `same_flat_index` already includes average ageing, so never add the full lease loss on
+  top: only the difference from the average flat. The lease curve is forced to steepen as
+  the lease shortens; without that it got old blocks the wrong way round before 2017.
+  Ranges held from all 37 past starts (target 80%), but do not narrow them: only about 5
+  separate 5-year periods exist. Announced rule changes (e.g. SERS/VERS) are not modelled.
+
 ## Goal (agreed with Aazel, Dec 2026)
 Describe a flat or paste a listing, and get: today's price with a range, a 5 and
 10 year outlook, and the reasons. Plus an interactive map and price history.
@@ -57,7 +64,7 @@ Aimed at both MLE and AI engineering roles.
 4. Basic app online early (FastAPI + Streamlit, free tier) with both of the above.
 5. LLM input: turn a listing or description into structured fields, ask for what
    is missing. Hand-labelled eval set (~50 listings), per-field accuracy.
-6. 5 and 10 year outlook: ageing/lease effect plus low, middle and high market
+6. ~~5 and 10 year outlook~~ (done early): ageing/lease effect plus low, middle and high market
    scenarios. Never one confident number. Backtest it (e.g. stand in 2011,
    forecast 2016 and 2021).
 7. GitHub Actions job: monthly data pull, retrain, drift monitoring.

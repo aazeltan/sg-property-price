@@ -3,7 +3,7 @@
 Predicts HDB resale prices from flat details and location, explains each
 prediction, and looks at how government cooling measures moved prices.
 
-**Status:** data pipeline, price history map and price model done.
+**Status:** data pipeline, price history map, price model and 5/10 year outlook done.
 
 ## Setup
 
@@ -76,6 +76,27 @@ The 2026 score of the first version (3.66%) was already known when this version 
 built. Nothing was chosen using it, but sales from January 2027 will be the first
 completely fresh test.
 
+## 5 and 10 year outlook
+
+`predict.py` also prints a weak, middle and strong scenario, in future dollars and in
+today's money. Nobody can predict the market 10 years out, so it never gives one number.
+
+- **Market:** the size of past yearly swings after inflation, with recent years counting
+  more. The middle assumes half of past growth above inflation continues.
+- **Ageing:** each year of lease lost costs about 0.9% of the price above 60 years
+  left, 1.7% below that, and more under 40. The price index follows the same
+  blocks, so it already includes ageing; only the difference from an average flat is applied.
+- **Inflation:** the average of the last 20 years (2.2% a year).
+
+Checked by standing in every year since 2001 and using only what was known then. Actual
+average growth landed inside the range from all 21 starting years for 5 years, and all 16
+for 10 years. The range aims for 80%, so it is probably too wide, but those years overlap:
+there are only about 5 separate 5-year periods, too few to tighten it safely. The middle
+is a rough guide: typically 21% off after 5 years and 28% after 10. It missed the 2013 to 2018 fall (forecast +24%, actual -17%).
+
+The scenario method was itself picked by comparing six on these same years. Full
+results: `reports/outlook.json`.
+
 ## Data
 
 | Source | What |
@@ -113,6 +134,7 @@ src/sgprice/mapdata.py  compact data for the map; web/price_map.html is the page
 train.py, predict.py    train and test the price model; price one flat
 src/sgprice/model.py    price, range and reasons
 src/sgprice/evaluate.py tests on future sales, and the simple methods to beat
+src/sgprice/outlook.py  5 and 10 year scenarios, and their backtest
 src/sgprice/flats.py    looks up town, lease and MRT distance from an address
 tests/                  unit tests
 ```
@@ -124,5 +146,5 @@ tests/                  unit tests
 3. ~~Today's price, with ranges and reasons~~
 4. App online: FastAPI + Streamlit
 5. Describe a flat in plain words: LLM parser with an eval set
-6. 5 and 10 year outlook with scenarios, backtested
+6. ~~5 and 10 year outlook with scenarios, backtested~~
 7. Monthly retraining and drift monitoring

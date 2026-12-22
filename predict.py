@@ -28,13 +28,22 @@ def main() -> None:
         flat = model.finder.find(block, street, args.flat_type, args.floor, args.area)
     except UnknownFlat as exc:
         sys.exit(str(exc))
-    price, why, f = model.predict(flat).iloc[0], model.explain(flat).iloc[0], flat.iloc[0]
+    prices = model.predict(flat)
+    price, why, f = prices.iloc[0], model.explain(flat).iloc[0], flat.iloc[0]
     print(f"{f['block']} {f['street_name']}, {f['flat_type']}, {f['floor_area_sqm']:.0f} sqm, "
           f"{f['remaining_lease_yrs']:.0f} years of lease left")
     print(f"\n${price['price']:,.0f}   likely ${price['low']:,.0f} to ${price['high']:,.0f}   ({model.last_month:%b %Y} market)\n")
     print(f"{'Average flat sold':20} ${why['average flat']:>10,.0f}")
     for reason, dollars in why.drop("average flat").sort_values(key=abs, ascending=False).items():
         print(f"{reason:20} {'+' if dollars >= 0 else '-'}${abs(dollars):>10,.0f}")
+
+    print("\nOutlook: scenarios from past market swings, not a promise")
+    for r in model.outlook.forecast(flat, prices).itertuples():
+        print(f"\nIn {r.years} years   weak ${r.low:,.0f}   middle ${r.mid:,.0f}   strong ${r.high:,.0f}")
+        print(f"  in today's money  ${r.real_low:,.0f}, ${r.real_mid:,.0f}, ${r.real_high:,.0f}")
+        effects = {"inflation": r.inflation_effect, "market above inflation": r.market_effect,
+                   f"lease down to {r.lease_then:.0f} years": r.ageing_effect}
+        print("  middle: " + ", ".join(f"{k} {'+' if v >= 0 else '-'}${abs(v):,.0f}" for k, v in effects.items()))
 
 
 if __name__ == "__main__":
