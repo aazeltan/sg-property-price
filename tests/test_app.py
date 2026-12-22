@@ -78,6 +78,7 @@ def test_value_adds_up_and_lists_past_sales(service, sales):
     assert len(v["past_sales"]) == (sales["block"] == "3").sum()
     assert v["past_sales"][0]["month"] == "2024-12"
     assert [o["years"] for o in v["outlook"]] == [5, 10]
+    assert [p["years"] for p in v["what_if"][0]["prices"]] == [5, 10]
     assert not v["warnings"]
 
 
@@ -142,6 +143,10 @@ def test_page(service, monkeypatch):
     page.selectbox[0].select("3 BEDOK NORTH AVENUE 1").run()
     assert not page.exception
     assert any("today" in m.value for m in page.markdown)
+    page.toggle[0].set_value(True).run()
+    page.slider[0].set_value(20).run()
+    assert not page.exception
+    assert any("Plus" in t.label for t in page.toggle) and any("instead of" in m.value for m in page.markdown)
 
 
 def test_page_fills_the_form_from_a_listing(service, monkeypatch):

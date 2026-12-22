@@ -13,6 +13,7 @@ from sgprice.geocode import normalise_road
 from sgprice.listing import Listing, ReadFailed, check, connect, read_with_claude, read_with_rules
 from sgprice.model import PriceModel
 from sgprice.outlook import Outlook
+from sgprice.scenarios import load_real_index, what_if
 
 log = logging.getLogger(__name__)
 MODEL_PATH = Path("models/price_model.joblib")
@@ -81,6 +82,9 @@ class PriceService:
         reasons = self.model.explain(flat).iloc[0]
         average = reasons.pop("average flat")
         ahead = self.outlook.forecast(flat, prices)
+        horizons = [
+            {k: int(v) if k == "years" else round(float(v)) for k, v in row.items()} for row in ahead.to_dict("records")
+        ]
         name = f"{f['block']} {f['road']}"
         past = self.sales[(self.sales["address"] == name) & (self.sales["flat_type"] == f["flat_type"])]
         return {
@@ -93,10 +97,8 @@ class PriceService:
             "price": {k: round(float(price[k])) for k in ("price", "low", "high")},
             "average_flat": round(float(average)),
             "reasons": {k: round(float(v)) for k, v in reasons.sort_values(key=abs, ascending=False).items()},
-            "outlook": [
-                {k: int(v) if k == "years" else round(float(v)) for k, v in row.items()}
-                for row in ahead.to_dict("records")
-            ],
+            "outlook": horizons,
+            "what_if": what_if(horizons, self.outlook.real_growth, load_real_index()),
             "past_sales": [
                 {"month": f"{r.month:%Y-%m}", "floors": r.floors, "area": float(r.area), "price": int(r.price)}
                 for r in past.sort_values("month", ascending=False).itertuples()

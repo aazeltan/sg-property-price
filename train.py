@@ -19,6 +19,7 @@ from sgprice.flats import FlatFinder  # noqa: E402
 from sgprice.model import PriceModel  # noqa: E402
 from sgprice.official import load_buildings, load_cpi  # noqa: E402
 from sgprice.outlook import Outlook, backtest  # noqa: E402
+from sgprice.scenarios import save_real_index  # noqa: E402
 from sgprice.service import MODEL_PATH, PriceService  # noqa: E402
 
 DATA_PATH = Path("data/processed/hdb_resale_features.parquet")
@@ -48,6 +49,7 @@ def main() -> None:
             inside = [r["forecast_pct"][0] <= r["actual_pct"] <= r["forecast_pct"][2] for r in rows if r["years"] == years]
             print(f"{years}-year outlook: actual growth inside the range from {sum(inside)} of {len(inside)} starting years")
 
+    save_real_index(df, cpi)
     model = PriceModel().fit(df)
     service = PriceService(model, Outlook().fit(df, cpi), FlatFinder(df, load_buildings()), df)
     service.save(MODEL_PATH)

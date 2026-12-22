@@ -146,6 +146,14 @@ is a rough guide: the median miss was 21% after 5 years and 28% after 10. It mis
 The scenario method was itself picked by comparing six on these same years. Full
 results: `reports/outlook.json`.
 
+### What if policies change?
+
+The app also replays three real five-year periods: strong cooling measures with many new flats (2013 to 2018), cooling
+measures that did not stop prices (2021 to 2026) and a shortage of new flats (2007 to 2012). After 5 years, growth returns
+to the main outlook. These are labelled as scenarios, not forecasts: policies were never the only cause, and
+adding flat supply to the forecast did not reliably improve it on past years. A separate slider shows a Plus or Prime
+discount. It is the user's guess, since none of those flats has resold yet.
+
 ## Data
 
 | Source | What |
@@ -184,6 +192,7 @@ train.py, predict.py    train and test the price model; price one flat
 src/sgprice/model.py    price, range and reasons
 src/sgprice/evaluate.py tests on future sales, and the simple methods to beat
 src/sgprice/outlook.py  5 and 10 year scenarios, and their backtest
+src/sgprice/scenarios.py what-if replays of past policy periods
 streamlit_app.py        the web page
 api.py                  the web service
 src/sgprice/service.py  everything the app can answer about one flat

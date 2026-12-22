@@ -187,6 +187,32 @@ def reasons_chart(v: dict) -> alt.LayerChart:
     ).properties(height=36 * len(data) + 10)
 
 
+def show_what_if(v: dict) -> None:
+    """Policy scenarios: past periods replayed, and a discount for Plus or Prime rules."""
+    st.markdown("#### What if policies change?")
+    st.markdown("These are not forecasts. Each one asks: what if the next 5 years go like a past period, "
+                "then growth returns to the main outlook?")
+    last = v["outlook"][-1]
+    columns = [f"In {o['years']} years" for o in v["outlook"]] + [f"In {last['years']} years, today's money"]
+    rows = {"Main outlook, middle": [*(o["mid"] for o in v["outlook"]), last["real_mid"]]}
+    for s in v["what_if"]:
+        rows[f"{s['name']} ({s['period']})"] = [*(p["price"] for p in s["prices"]), s["prices"][-1]["real_price"]]
+    st.table(pd.DataFrame.from_dict(rows, orient="index", columns=columns).map(lambda x: md(rounded(x))))
+    with st.expander("What happened in those periods"):
+        for s in v["what_if"]:
+            st.markdown(f"**{s['name']}, {s['period']}:** {s['story']} "
+                        f"Prices {'rose' if s['past_real_growth_pct'] >= 0 else 'fell'} "
+                        f"{abs(s['past_real_growth_pct'])}% after inflation.")
+        st.caption("Policies were never the only cause, so this shows what the market did, not what a policy did.")
+    if st.toggle("Suppose this flat had Plus or Prime rules"):
+        cut = st.slider("Price discount you expect", 0, 40, 10, format="%d%%", key="plus_discount")
+        st.markdown(md(f"In {last['years']} years, the middle outlook would be **{rounded(last['mid'] * (1 - cut / 100))}** "
+                       f"instead of {rounded(last['mid'])}."))
+        st.caption("The discount is your guess. No Plus or Prime flat has reached the end of its 10-year minimum stay, so there "
+                   "are no resales to measure. The rules: fewer buyers qualify because of an income limit, the whole flat "
+                   "cannot be rented out, and the first owner pays HDB back part of the sale price.")
+
+
 def show_value(v: dict, draft: dict | None = None) -> None:
     f, p = v["flat"], v["price"]
     for warning in v["warnings"]:
@@ -218,6 +244,8 @@ def show_value(v: dict, draft: dict | None = None) -> None:
     for o in v["outlook"]:
         st.markdown(md(f"**{o['years']} year middle:** inflation {signed(o['inflation_effect'])}, market growing faster than "
                        f"inflation {signed(o['market_effect'])}, lease down to {o['lease_then']} years {signed(o['ageing_effect'])}."))
+
+    show_what_if(v)
 
     if v["past_sales"]:
         with st.expander("Past sales in this block"):

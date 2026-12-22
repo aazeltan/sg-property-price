@@ -75,6 +75,9 @@ notebook**: clean code, tests, a deployed app, automated retraining.
   reliably beat it at 1, 2, 3 or 5 years, starts from 2001. Completions look strongly linked to later 5-year growth since 2001
   (-0.82) but not with the 1990s included (+0.09), so do not trust it. Plus/Prime rules cannot be learned from sales: none
   has reached its 10-year minimum stay. Policies belong in labelled "what if" scenarios, not in the forecast.
+- **Policy scenarios: done** (`scenarios.py`). Replays of 2013-18, 2021-26 and 2007-12 real market growth for 5 years, then
+  usual growth. Cooling and high supply are one scenario because they came together. `train.py` writes
+  `reports/real_index.json`, which must stay committed. The Plus/Prime discount is a slider, not an estimate.
 
 ## Goal (agreed with Aazel, Dec 2026)
 Describe a flat or paste a listing, and get: today's price with a range, a 5 and
