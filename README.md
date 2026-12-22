@@ -3,7 +3,7 @@
 Predicts HDB resale prices from flat details and location, explains each
 prediction, and looks at how government cooling measures moved prices.
 
-**Status:** data pipeline, price history map, price model, 5/10 year outlook and app done (not online yet).
+**Status:** data pipeline, price history map, price model, 5/10 year outlook and app done and online (private for now).
 
 ## Setup
 
@@ -172,7 +172,7 @@ tests/                  unit tests
 1. ~~Data pipeline~~
 2. ~~Map and price history~~
 3. ~~Today's price, with ranges and reasons~~
-4. App: ~~web page and API~~, then put it online
+4. ~~App online: web page and API~~
 5. Describe a flat in plain words: LLM parser with an eval set
 6. ~~5 and 10 year outlook with scenarios, backtested~~
 7. Monthly retraining and drift monitoring

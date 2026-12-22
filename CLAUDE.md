@@ -30,7 +30,7 @@ notebook**: clean code, tests, a deployed app, automated retraining.
 
 - **Today's price model: done.** `train.py` tests on the latest 12 months (retrain
   every 3 months, predict the next 3), then trains on everything and saves
-  `models/price_model.joblib` (git-ignored). Scores are in `reports/price_model.json`.
+  `models/price_model.joblib`. Scores are in `reports/price_model.json`.
   2026 result: 3.55% average error ($23.9k), against 5.5% for recent same-block sales
   and 7.7% for a linear model. The 80% range held 77% of the time.
 - Model choices were made on 2025 sales only. Keep that habit: choose on an earlier
@@ -42,12 +42,12 @@ notebook**: clean code, tests, a deployed app, automated retraining.
 - Floor on error is roughly 2.5% (twin flats differ by 3.4%), so stop tuning; new
   information matters more. Test on Jan 2027+ sales next, as 2026 has been seen twice.
 - CatBoost with monotone rules needs a zero-mean target, or it is about 11% off.
-- **App: built, not online yet.** `streamlit_app.py` (page) and `api.py` (FastAPI) are thin
+- **App: online since 22 Dec 2026 (private, only Aazel can open it).** `streamlit_app.py` (page) and `api.py` (FastAPI) are thin
   layers over `PriceService` (`service.py`). Put new logic there, never in the page. The page
   calls it directly, not over HTTP, because Streamlit's free hosting runs one process
   (Hugging Face appears to have dropped free Docker hosting in 2026). `models/price_model.joblib`
   (21 MB) and `data/processed/price_map/` are committed because the host only sees git.
-- Hosting target: Streamlit Community Cloud, Python 3.12, private repo so private app. Every
+- Hosted on Streamlit Community Cloud, Python 3.12, private repo so private app. Every
   committed model adds 21 MB to git for good, so do not commit each retrain: when the monthly
   job is built, move the model to GitHub Releases. Changing a pinned version means retraining.
 - Blocks with no past sale borrow facts (`FlatFinder._facts`): 5.3% error, about 3% too low,
@@ -71,7 +71,7 @@ Aimed at both MLE and AI engineering roles.
 1. ~~Data pipeline~~ (full live run done 22 Dec 2026)
 2. ~~Map and price history~~ (cooling-measures timeline still to add)
 3. ~~Today's price, with a range and SHAP reasons~~
-4. ~~Basic app~~ (FastAPI + Streamlit). Still to do: put it online on a free tier.
+4. ~~Basic app~~ (FastAPI + Streamlit), online.
 5. LLM input: turn a listing or description into structured fields, ask for what
    is missing. Hand-labelled eval set (~50 listings), per-field accuracy.
 6. ~~5 and 10 year outlook~~ (done early): ageing/lease effect plus low, middle and high market
