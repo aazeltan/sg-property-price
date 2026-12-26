@@ -125,6 +125,9 @@ def test_api(service, monkeypatch):
         assert missing.status_code == 404 and "current blocks" in missing.json()["detail"]
         assert client.post("/value", json={"address": "3 X", "flat_type": "4 ROOM", "floor": 0}).status_code == 422
         assert client.get("/flats", params={"address": f"3 {ROAD}"}).json()["max_floor"] == 12
+        sale = client.post("/sale-target", json={"price": 600_000, "years": 10}).json()
+        assert 600_000 < sale["money_back"] < sale["beat_savings"]
+        assert client.post("/sale-target", json={"price": 600_000, "years": 3}).status_code == 422
         read = client.post("/read-listing", json={"text": "Blk 3 Bedok North Ave 1, 4 room, 5th floor, 90 sqm"}).json()
         assert read["read_by"] == "rules" and read["draft"]["questions"] == []
         assert client.post("/read-listing", json={"text": "x" * 7000}).status_code == 422
@@ -157,17 +160,18 @@ def test_page_fills_the_form_from_a_listing(service, monkeypatch):
     st.cache_data.clear()
     monkeypatch.setattr(PriceService, "load", staticmethod(lambda: service))
     page = AppTest.from_file("../streamlit_app.py", default_timeout=30).run()
+    form = lambda: [n for n in page.number_input if " listing " in (n.key or "")]  # noqa: E731
     page.text_area[0].set_value("Blk 3 Bedok North Ave 1, 4 room, high floor, 88 sqm, renovated, $900k")
     page.button[0].click().run()
     assert not page.exception
     box = next(b for b in page.selectbox if b.key == "address listing")
     assert box.value == "3 BEDOK NORTH AVENUE 1" and page.selectbox[0].value is None
-    assert [n.value for n in page.number_input] == [10, 88]
+    assert [n.value for n in form()] == [10, 88]
     assert "high floor" in page.info[0].value
     assert any("Asking" in m.value and "above the likely range" in m.value for m in page.markdown)
     # The user's own correction stays, and another block forgets the listing
-    page.number_input[0].set_value(4).run()
-    assert page.number_input[0].value == 4
+    form()[0].set_value(4).run()
+    assert form()[0].value == 4
     next(b for b in page.selectbox if b.key == "address listing").select("3A BEDOK NORTH AVENUE 1").run()
     assert not page.exception and not any("Asking" in m.value for m in page.markdown)
 
@@ -244,3 +248,22 @@ def test_page_prices_a_street(service, monkeypatch):
     page.selectbox[0].select(STREET).run()
     assert not page.exception
     assert any("for an exact block" in m.value for m in page.markdown)
+
+
+def test_calculator_page(service, monkeypatch):
+    import streamlit as st
+    from streamlit.testing.v1 import AppTest
+
+    st.cache_resource.clear()
+    st.cache_data.clear()
+    monkeypatch.setattr(PriceService, "load", staticmethod(lambda: service))
+    page = AppTest.from_file("../streamlit_app.py", default_timeout=30).run()
+    said = lambda text: any(text in m.value for m in page.markdown)  # noqa: E731
+    assert not page.exception and said("to get your money back") and not said("Is that likely")
+    next(b for b in page.selectbox if b.key == "address calculator").select(STREET).run()
+    assert not page.exception and said("Is that likely")
+    for loan in ("Bank loan", "No loan"):
+        next(b for b in page.selectbox if b.label == "How you pay").select(loan).run()
+        assert not page.exception
+    next(n for n in page.number_input if n.label == "You sell after (years)").set_value(20).run()
+    assert not page.exception and any("stops at 10 years" in i.value for i in page.info)

@@ -63,6 +63,9 @@ notebook**: clean code, tests, a deployed app, automated retraining.
   around real blocks. Change the prompt on `dev` only, score `test` once. Patterns: 37% of test listings ready to price.
 - **Street and town prices: done** (`find_all`, `range_across`). Average error 5.2% for a street, 9.1% for a town; ranges held 74%
   and 73%. The owner prefers simple dropdowns first: listings live in their own tab, not above the form.
+- **Profit calculator: done** (`profit.py`). Sale price needed after 5 to 30 years to get money back and to beat savings. Rules and
+  rates were checked 26 Dec 2026 (sources in `docs/how-it-works.md`): recheck them and update `CHECKED` when they change. CPF and HDB rates are
+  set every quarter. Official sites (iras, hdb, cpf, mas) are blocked here, but a web search limited to those sites works.
 - The host swaps files under a running app, so anything cached in `streamlit_app.py` must be keyed on `version()`.
 - Say "median", not "typical", in anything the user sees.
 

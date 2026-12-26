@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field
 sys.path.insert(0, str(Path(__file__).parent / "src"))
 
 from sgprice.listing import MAX_CHARS  # noqa: E402
+from sgprice.profit import Plan, target  # noqa: E402
 from sgprice.service import PriceService, UnknownFlat, track_record  # noqa: E402
 
 
@@ -60,6 +61,12 @@ def flats(address: str, request: Request) -> dict:
 def value(flat: Flat, request: Request) -> dict:
     """Today's price with a range, reasons, and the 5 and 10 year outlook."""
     return request.app.state.service.value(flat.address, flat.flat_type, flat.floor, flat.area_sqm)
+
+
+@app.post("/sale-target")
+def sale_target(plan: Plan) -> dict:
+    """The price to sell for to get your money back, and to beat savings, with the costs behind it."""
+    return target(plan)
 
 
 @app.post("/read-listing")

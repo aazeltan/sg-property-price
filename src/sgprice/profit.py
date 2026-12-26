@@ -1,0 +1,169 @@
+"""What must a flat sell for, some years from now, to make a profit?
+
+Two answers, because "profit" has two meanings:
+- money back: the sale covers everything paid, including fees, stamp duty and loan interest;
+- beat savings: it also covers what your own money would have earned if left in savings or CPF.
+
+Rules and rates were checked on 26 Dec 2026; sources are in docs/how-it-works.md. They change, so
+everything that is not a tax rule is an input with a default.
+"""
+from __future__ import annotations
+
+import math
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+CHECKED = "26 Dec 2026"
+# (size of the band, rate), for homes bought from 15 Feb 2023
+STAMP_DUTY = ((180_000, 0.01), (180_000, 0.02), (640_000, 0.03), (500_000, 0.04), (1_500_000, 0.05), (math.inf, 0.06))
+# Additional Buyer's Stamp Duty from 27 Apr 2023. Foreigners are left out: they cannot buy a resale flat on their own.
+BUYERS = {
+    "Citizen, or married couple with a citizen: only home": 0.0,
+    "Permanent residents: only home": 0.05,
+    "Citizen who already owns a home": 0.20,
+}
+MORTGAGE_DUTY, MORTGAGE_DUTY_CAP = 0.004, 500
+GST = 0.09
+CPF_RATE = 0.025
+MIN_YEARS = 5  # minimum stay before a resale flat can be sold, so seller's stamp duty (4 years) never applies
+MAX_LOAN = 0.75
+BANK_MIN_CASH = 0.05
+INTRO_YEARS = 2  # bank packages usually fix the rate for about 2 years
+
+# What each way of paying usually costs: yearly rate at first and later, legal and admin fees to buy and to sell
+LOANS = {
+    "HDB loan": {"first_rate": 0.026, "later_rate": 0.026, "buying_fees": 1_300, "selling_fees": 500},
+    "Bank loan": {"first_rate": 0.020, "later_rate": 0.030, "buying_fees": 2_800, "selling_fees": 2_800},
+    "No loan": {"first_rate": 0.0, "later_rate": 0.0, "buying_fees": 1_300, "selling_fees": 500},
+}
+
+
+class Plan(BaseModel):
+    """Everything the sum needs. Rates and shares are fractions: 0.026 is 2.6%."""
+    price: float = Field(ge=50_000, le=5_000_000, examples=[600_000])
+    years: int = Field(10, ge=MIN_YEARS, le=30, description="Years until you sell")
+    loan: Literal["HDB loan", "Bank loan", "No loan"] = "HDB loan"
+    loan_share: float = Field(MAX_LOAN, ge=0, le=MAX_LOAN)
+    loan_years: int = Field(25, ge=5, le=30)
+    first_rate: float | None = Field(None, ge=0, le=0.15, description=f"Loan rate for the first {INTRO_YEARS} years")
+    later_rate: float | None = Field(None, ge=0, le=0.15)
+    buyer: Literal[tuple(BUYERS)] = next(iter(BUYERS))
+    buying_agent: float = Field(0.01, ge=0, le=0.05, description="Before GST")
+    selling_agent: float = Field(0.02, ge=0, le=0.05, description="Before GST")
+    buying_fees: float | None = Field(None, ge=0, le=100_000)
+    selling_fees: float | None = Field(None, ge=0, le=100_000)
+    renovation: float = Field(0, ge=0, le=1_000_000)
+    monthly_costs: float = Field(0, ge=0, le=20_000, description="Town council, property tax, upkeep")
+    monthly_rent_saved: float = Field(0, ge=0, le=20_000, description="Rent you would pay if you did not buy")
+    savings_rate: float = Field(CPF_RATE, ge=0, le=0.15)
+    profit: float = Field(0, ge=0, le=5_000_000, description="Profit wanted on top")
+    cpf_share: float = Field(1, ge=0, le=1, description="Share of the down payment and instalments paid from CPF")
+
+    def model_post_init(self, _: object) -> None:
+        for name, usual in LOANS[self.loan].items():
+            if getattr(self, name) is None:
+                setattr(self, name, usual)
+        if self.loan == "No loan":
+            self.loan_share = 0
+
+
+def stamp_duty(price: float, extra: float = 0) -> tuple[int, int]:
+    """Buyer's Stamp Duty and the additional duty, each rounded down to the dollar."""
+    duty, left = 0.0, price
+    for size, rate in STAMP_DUTY:
+        duty += min(left, size) * rate
+        left = max(0, left - size)
+    return math.floor(round(duty, 6)), math.floor(round(price * extra, 6))
+
+
+def instalment(balance: float, rate: float, months: int) -> float:
+    r = rate / 12
+    return balance / months if r == 0 else balance * r / (1 - (1 + r) ** -months)
+
+
+def repay(plan: Plan) -> tuple[list[float], float]:
+    """Each monthly instalment until the sale, and what is still owed then."""
+    balance, months = plan.price * plan.loan_share, plan.loan_years * 12
+    paid = []
+    for month in range(min(plan.years * 12, months)):
+        if month in (0, INTRO_YEARS * 12):
+            rate = plan.first_rate if month == 0 else plan.later_rate
+            amount = instalment(balance, rate, months - month)
+        balance += balance * rate / 12 - amount
+        paid.append(amount)
+    return paid, max(0.0, balance)
+
+
+def grow(first: float, monthly: list[float], rate: float, years: int) -> float:
+    """Value at the sale of money paid at the start and at the end of each month."""
+    end = years * 12
+    return first * (1 + rate) ** years + sum(x * (1 + rate) ** ((end - m) / 12) for m, x in enumerate(monthly, 1))
+
+
+def target(plan: Plan) -> dict:
+    """The sale prices that give your money back, and that beat savings, with the costs behind them."""
+    borrowed = plan.price * plan.loan_share
+    duty, extra_duty = stamp_duty(plan.price, BUYERS[plan.buyer])
+    buying = {
+        "Stamp duty": duty, "Additional stamp duty": extra_duty, "Your agent when buying": plan.price * plan.buying_agent * (1 + GST),
+        "Legal and admin fees when buying": plan.buying_fees + min(MORTGAGE_DUTY_CAP, borrowed * MORTGAGE_DUTY),
+        "Renovation": plan.renovation,
+    }
+    paid, owed = repay(plan)
+    interest = sum(paid) + owed - borrowed
+    months = plan.years * 12
+    living = plan.monthly_costs - plan.monthly_rent_saved
+    monthly = [(paid[m] if m < len(paid) else 0) + living for m in range(months)]
+    upfront = plan.price - borrowed + sum(buying.values())
+    kept = 1 - plan.selling_agent * (1 + GST)  # share of the sale price left after the agent
+
+    def sell_for(own_money: float) -> float:
+        return max(0.0, (own_money + owed + plan.selling_fees + plan.profit) / kept)
+
+    own = grow(upfront, monthly, 0, plan.years)
+    own_with_savings = grow(upfront, monthly, plan.savings_rate, plan.years)
+    money_back, beat_savings = sell_for(own), sell_for(own_with_savings)
+    # CPF used goes back to your CPF account with interest. Banks want part of the down payment in cash
+    down = plan.price - borrowed
+    cash_first = plan.price * BANK_MIN_CASH if plan.loan == "Bank loan" else 0
+    cpf = grow(min(down * plan.cpf_share, max(0, down - cash_first)), [x * plan.cpf_share for x in paid] + [0] * (months - len(paid)),
+               CPF_RATE, plan.years)
+    costs = {**buying, "Loan interest": interest, "Running costs": plan.monthly_costs * months,
+             "Rent saved": -plan.monthly_rent_saved * months,
+             "Your agent when selling": money_back * plan.selling_agent * (1 + GST), "Legal and admin fees when selling": plan.selling_fees}
+    return {
+        "money_back": money_back, "beat_savings": beat_savings,
+        "yearly_growth_money_back": yearly(money_back, plan), "yearly_growth_beat_savings": yearly(beat_savings, plan),
+        "costs": {k: v for k, v in costs.items() if v}, "first_instalment": paid[0] if paid else 0.0,
+        "later_instalment": paid[INTRO_YEARS * 12] if len(paid) > INTRO_YEARS * 12 else 0.0,
+        "upfront": upfront, "loan_left": owed, "cpf_refund": cpf, "own_money": own, "own_money_with_savings": own_with_savings,
+    }
+
+
+def yearly(sale: float, plan: Plan) -> float:
+    return (sale / plan.price) ** (1 / plan.years) - 1
+
+
+def if_sold_for(plan: Plan, sale: float) -> dict:
+    """Profit at a given sale price, and how the money is split between the lender, CPF and cash."""
+    t = target(plan)
+    after_costs = sale * (1 - plan.selling_agent * (1 + GST)) - plan.selling_fees
+    after_loan = sale - t["loan_left"]
+    # Sold at market value, CPF takes no more than what the loan leaves, and no cash top-up is needed
+    refund = min(t["cpf_refund"], max(0.0, after_loan))
+    return {
+        "sale": sale, "profit": after_costs - t["loan_left"] - t["own_money"],
+        "against_savings": after_costs - t["loan_left"] - t["own_money_with_savings"],
+        "loan_left": t["loan_left"], "to_cpf": refund, "cash": after_costs - t["loan_left"] - refund,
+    }
+
+
+def outlook_at(value: dict, years: int) -> dict | None:
+    """The outlook (`value` from PriceService.value) in between its horizons, or None beyond the last one."""
+    points = [{"years": 0, "low": value["price"]["low"], "mid": value["price"]["price"], "high": value["price"]["high"]}, *value["outlook"]]
+    for a, b in zip(points, points[1:]):
+        if a["years"] <= years <= b["years"]:
+            w = (years - a["years"]) / (b["years"] - a["years"])
+            return {k: a[k] ** (1 - w) * b[k] ** w for k in ("low", "mid", "high")}
+    return None

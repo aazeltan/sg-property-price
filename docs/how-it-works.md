@@ -105,6 +105,31 @@ to the main outlook. These are labelled as scenarios, not forecasts: policies we
 adding flat supply to the forecast did not reliably improve it on past years. A separate slider shows a Plus or Prime
 discount. It is the user's guess, since none of those flats has resold yet.
 
+## Profit calculator
+
+Finds the sale price where everything paid comes back: price, stamp duty, loan interest, agents, fees and renovation. A second,
+higher price also covers what your own money (down payment, costs and instalments) would have earned in savings. Both are solved
+exactly, not by trial, because only the selling agent's fee depends on the sale price.
+
+Rules and rates, checked on 26 December 2026. The official pages were read through a search tool, not opened directly.
+
+| Item | Used | Source |
+|---|---|---|
+| Buyer's Stamp Duty | 1% of the first $180k, 2% of the next $180k, 3% of the next $640k, 4% of the next $500k, then 5% and 6% | [IRAS](https://www.iras.gov.sg/taxes/stamp-duty/for-property/buying-or-acquiring-property/buyer's-stamp-duty-(bsd)) |
+| Additional Buyer's Stamp Duty | 0% for a citizen's only home, 5% for permanent residents, 20% for a citizen's second home | [IRAS](https://www.iras.gov.sg/taxes/stamp-duty/for-property/buying-or-acquiring-property/additional-buyer's-stamp-duty-(absd)) |
+| Seller's Stamp Duty | None: it ends after 4 years, before a flat can be sold | [MAS](https://www.mas.gov.sg/news/media-releases/2025/extension-of-the-holding-period-of-sellers-stamp-duty-and-higher-ssd-rates) |
+| Minimum stay | 5 years | [HDB](https://www.hdb.gov.sg/e-resale/resale-purchase-of-an-hdb-resale-flat) |
+| HDB loan | 2.6%, up to 75% of the price, up to 25 years | [HDB rate](https://www.hdb.gov.sg/hdb-pulse/news/2026/cpf-interest-rates-from-1-january-to-31-march-2027-and-basic-healthcare-sum-for-2027), [HDB limit](https://www.hdb.gov.sg/hdb-pulse/news/2024/measures-to-cool-the-hdb-resale-market-and-provide-more-support-for-first-time-home-buyers), [MoneySense](https://www.moneysense.gov.sg/buying-a-property-how-much-can-you-afford/) |
+| Bank loan | 2% for 2 years, then 3%. The 2% is today's 2-year fixed rate for HDB flats; the 3% is a guess, between that and the 4% or more of 2023 | [Rates, Dec 2026](https://ohmyhome.com/en-sg/blog/fed-rate-hike-december-2026-singapore-home-loans) |
+| CPF Ordinary Account | 2.5% | [CPF](https://www.cpf.gov.sg/member/infohub/news/news-releases/cpf-interest-rates-from-1-january-to-31-march-2027-and-basic-healthcare-sum-for-2027) |
+| CPF refund on sale | Everything used plus 2.5% a year. No cash top-up if sold at market value | [CPF](https://www.cpf.gov.sg/member/home-ownership/using-your-cpf-to-buy-a-home/cpf-refund-when-selling-or-transferring-property) |
+| Agents | 1% to buy, 2% to sell, plus 9% GST. Negotiable | [Guide](https://propertynet.sg/real-cost-selling-hdb-2026-agent-fees-legal-hidden-deductions/) |
+| Legal and admin fees | Rounded guesses: about $1,300 to buy and $500 to sell through HDB, $2,800 each with a private lawyer | [HDB fee rules](https://sso.agc.gov.sg/SL/HDA1959-R2), [CPF](https://www.cpf.gov.sg/member/infohub/educational-resources/hdb-option-fee-and-housing-expenses-you-should-know) |
+| Tax on the profit | None, unless you trade property | [IRAS](https://www.iras.gov.sg/taxes/individual-income-tax/basics-of-individual-income-tax/what-is-taxable-what-is-not/gains-from-sale-of-property-shares-and-financial-instruments) |
+
+Left out: CPF grants, the resale levy, cash above valuation, insurance, early repayment fees, and Plus and Prime rules. Between 0, 5
+and 10 years the outlook is filled in smoothly; only 5 and 10 years were checked against the past.
+
 ## Pasting a listing
 
 Paste a listing, or describe a flat in your own words, and the app fills in the form, asks about anything

@@ -21,6 +21,8 @@ Near-identical flats differ by about 3.4%, so even a perfect model would be off 
 
 - **Price today:** an estimate, a range that aims to hold 80% of the time (77% in 2026), and the reasons in dollars.
 - **No exact block needed:** pick a street or a whole town instead, for a wider estimate (5% and 9% average error).
+- **Profit calculator:** what you must sell for after some years to get your money back, or to beat leaving it in savings.
+  Counts stamp duty, loan interest, agents and fees, and compares the answer with the outlook.
 - **Outlook:** weak, middle and strong cases for 5 and 10 years, checked against every starting year since 2001.
 - **What if policies change:** replays of real periods, such as the 2013 cooling measures. Scenarios, not forecasts.
 - **Paste a listing:** fills in the form, asks about anything missing, and compares the asking price. Uses Claude when a
@@ -82,6 +84,7 @@ src/sgprice/model.py    price, range and reasons
 src/sgprice/evaluate.py tests on future sales, and the simple methods to beat
 src/sgprice/outlook.py  5 and 10 year scenarios, and their backtest
 src/sgprice/scenarios.py what-if replays of past policy periods
+src/sgprice/profit.py   stamp duty, loan and the sale price needed for a profit
 streamlit_app.py        the web page
 api.py                  the web service
 src/sgprice/service.py  everything the app can answer about one flat
