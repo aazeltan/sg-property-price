@@ -14,7 +14,7 @@ import streamlit as st
 sys.path.insert(0, str(Path(__file__).parent / "src"))
 
 from sgprice.listing import MAX_CHARS, connect  # noqa: E402
-from sgprice.profit import BUYERS, CHECKED, INTRO_YEARS, LOANS, MAX_LOAN, MIN_YEARS, Plan, if_sold_for, outlook_at, target  # noqa: E402
+from sgprice.profit import BUYERS, CHECKED, INTRO_YEARS, LOANS, MAX_LOAN, MIN_YEARS, Plan, by_year_and_rate, if_sold_for, outlook_at, target  # noqa: E402
 from sgprice.service import MODEL_PATH, PriceService, UnknownFlat, track_record  # noqa: E402
 
 MAP_DIR = Path("data/processed/price_map")
@@ -367,6 +367,22 @@ def target_chart(plan: Plan, value: dict | None) -> alt.LayerChart:
     return alt.layer(*layers).properties(height=320, padding={"right": 90})
 
 
+def show_grid(plan: Plan) -> None:
+    st.markdown("#### What to sell for, by year and interest rate" if plan.loan_share else "#### What to sell for, by year")
+    goals = {"Get your money back": "money_back", "Beat savings": "beat_savings"}
+    goal = st.segmented_control("Goal", list(goals), default="Get your money back", label_visibility="collapsed") or "Get your money back"
+    name = "Your rate" if plan.first_rate == plan.later_rate else "Your rates"
+    grid = pd.DataFrame(by_year_and_rate(plan, goals[goal]))
+    grid["column"] = [("Sell for" if not plan.loan_share else name) if pd.isna(r) else f"{100 * r:.1f}%" for r in grid["rate"]]
+    grid["row"] = [f"{y} years" + (" (yours)" if y == plan.years else "") for y in grid["years"]]
+    grid["cell"] = [md(f"{rounded(s)} ({100 * r:+.0f}%)") for s, r in zip(grid["sale"], grid["rise"])]
+    st.table(grid.pivot(index="row", columns="column", values="cell").loc[grid["row"].unique(), grid["column"].unique()]
+             .rename_axis(index="Sell after", columns=None))
+    st.caption("In brackets: the change from the price you paid."
+               + (f" {name}: {100 * plan.first_rate:.1f}%" + ("" if plan.first_rate == plan.later_rate else f" for {INTRO_YEARS} years, then {100 * plan.later_rate:.1f}%")
+                  + ". The other columns keep one rate for the whole loan." if plan.loan_share else ""))
+
+
 def show_plan(plan: Plan, value: dict | None) -> None:
     t = target(plan)
     extra = f" plus your {rounded(plan.profit)} profit" if plan.profit else ""
@@ -378,6 +394,8 @@ def show_plan(plan: Plan, value: dict | None) -> None:
                    f"did better than that. It needs **{100 * t['yearly_growth_beat_savings']:+.1f}% a year**."))
     if not plan.monthly_rent_saved:
         st.caption("Rent is not counted. If you would be renting otherwise, add it under the details: it can lower both prices a lot.")
+
+    show_grid(plan)
 
     ahead = outlook_at(value, plan.years) if value else None
     if ahead:

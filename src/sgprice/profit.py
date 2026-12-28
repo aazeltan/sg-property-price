@@ -29,6 +29,8 @@ CPF_RATE = 0.025
 MIN_YEARS = 5  # minimum stay before a resale flat can be sold, so seller's stamp duty (4 years) never applies
 MAX_LOAN = 0.75
 BANK_MIN_CASH = 0.05
+GRID_YEARS = (5, 6, 7, 8, 10, 12, 15, 20)
+GRID_RATES = (0.015, 0.02, 0.03, 0.04, 0.05)  # bank loans were near 1.4% in 2026 and above 4% in 2023
 INTRO_YEARS = 2  # bank packages usually fix the rate for about 2 years
 
 # What each way of paying usually costs: yearly rate at first and later, legal and admin fees to buy and to sell
@@ -139,6 +141,20 @@ def target(plan: Plan) -> dict:
         "later_instalment": paid[INTRO_YEARS * 12] if len(paid) > INTRO_YEARS * 12 else 0.0,
         "upfront": upfront, "loan_left": owed, "cpf_refund": cpf, "own_money": own, "own_money_with_savings": own_with_savings,
     }
+
+
+def by_year_and_rate(plan: Plan, goal: str = "money_back") -> list[dict]:
+    """The target sale price for each selling year and loan rate. `rate` None means the plan's own rates.
+
+    `goal` is "money_back" or "beat_savings". Everything else in the plan stays the same.
+    """
+    out = []
+    for years in sorted({*GRID_YEARS, plan.years}):
+        for rate in (None, *GRID_RATES) if plan.loan_share else (None,):
+            rates = {} if rate is None else {"first_rate": rate, "later_rate": rate}
+            sale = target(plan.model_copy(update={"years": years, **rates}))[goal]
+            out.append({"years": years, "rate": rate, "sale": sale, "rise": sale / plan.price - 1})
+    return out
 
 
 def yearly(sale: float, plan: Plan) -> float:

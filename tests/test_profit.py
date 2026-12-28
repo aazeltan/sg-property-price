@@ -1,7 +1,7 @@
 import pytest
 from pydantic import ValidationError
 
-from sgprice.profit import BUYERS, LOANS, Plan, if_sold_for, instalment, outlook_at, repay, stamp_duty, target
+from sgprice.profit import BUYERS, GRID_RATES, LOANS, Plan, by_year_and_rate, if_sold_for, instalment, outlook_at, repay, stamp_duty, target
 
 CITIZEN, PR, SECOND = BUYERS
 FREE = {"loan": "No loan", "buying_agent": 0, "selling_agent": 0, "buying_fees": 0, "selling_fees": 0}
@@ -87,3 +87,20 @@ def test_outlook_between_horizons():
              "outlook": [{"years": 5, "low": 80.0, "mid": 121.0, "high": 150.0}, {"years": 10, "low": 70.0, "mid": 144.0, "high": 200.0}]}
     assert outlook_at(value, 5)["mid"] == pytest.approx(121) and 121 < outlook_at(value, 7)["mid"] < 144
     assert outlook_at(value, 11) is None
+
+
+@pytest.mark.parametrize("goal", ["money_back", "beat_savings"])
+def test_grid_matches_single_answers_and_rises_with_the_rate(goal):
+    plan = Plan(price=600_000, years=9, loan="Bank loan")
+    grid = by_year_and_rate(plan, goal)
+    cell = {(g["years"], g["rate"]): g["sale"] for g in grid}
+    assert cell[9, None] == target(plan)[goal]
+    assert cell[5, 0.04] == target(Plan(price=600_000, years=5, loan="Bank loan", first_rate=0.04, later_rate=0.04))[goal]
+    for years in {g["years"] for g in grid}:
+        row = [cell[years, r] for r in GRID_RATES]
+        assert row == sorted(row)
+    assert grid[0]["rise"] == pytest.approx(grid[0]["sale"] / 600_000 - 1)
+
+
+def test_grid_without_a_loan_has_no_rates():
+    assert {g["rate"] for g in by_year_and_rate(Plan(price=600_000, loan="No loan"))} == {None}
