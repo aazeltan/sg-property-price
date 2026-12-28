@@ -14,7 +14,7 @@ import streamlit as st
 sys.path.insert(0, str(Path(__file__).parent / "src"))
 
 from sgprice.listing import MAX_CHARS, connect  # noqa: E402
-from sgprice.profit import BUYERS, CHECKED, INTRO_YEARS, LOANS, MAX_LOAN, MIN_YEARS, Plan, by_year_and_rate, if_sold_for, outlook_at, target  # noqa: E402
+from sgprice.profit import BUYERS, CHECKED, LOANS, MAX_LOAN, MIN_YEARS, Plan, by_year_and_rate, if_sold_for, outlook_at, target  # noqa: E402
 from sgprice.service import MODEL_PATH, PriceService, UnknownFlat, track_record  # noqa: E402
 
 MAP_DIR = Path("data/processed/price_map")
@@ -300,40 +300,42 @@ def show_value(v: dict, tab: str, draft: dict | None = None) -> None:
 
 
 def ask_plan(value: dict | None) -> Plan:
-    """The calculator's questions. Everything but the first three has a usual answer filled in."""
-    a, b, c = st.columns(3)
+    """The calculator's questions: sliders for what moves the answer most, the rest folded away."""
+    rows = [st.columns(3, gap="medium") for _ in range(3)]
+    # Asked first because it sets the usual rate and fees, though it is shown in the last row
+    loan = rows[2][1].selectbox("How you pay", list(LOANS))
+    buyer = rows[2][2].selectbox("Who is buying", list(BUYERS), help="Decides the additional stamp duty: 0%, 5% or 20%.")
+    usual, none = LOANS[loan], loan == "No loan"
     # A new key per flat, so choosing a flat fills in its estimate
     flat = "" if value is None else "{address} {flat_type} {floor} {area_sqm}".format(**value["flat"])
-    start = 600_000 if value is None else round(value["price"]["price"], -3)
-    price = a.number_input("You buy for ($)", 50_000, 5_000_000, start, step=5_000, key=f"buy price {flat}")
-    years = b.number_input("You sell after (years)", MIN_YEARS, 30, 10, help="Resale flats have a 5-year minimum stay, so 5 is the earliest.")
-    loan = c.selectbox("How you pay", list(LOANS))
-    usual, answers = LOANS[loan], {}
-    with st.expander("Loan, fees and other details"):
-        buyer = st.selectbox("Who is buying", list(BUYERS), help="Decides the additional stamp duty: 0%, 5% or 20%.")
-        if loan != "No loan":
-            a, b, c, d = st.columns(4)
-            answers["loan_share"] = a.number_input("Loan, % of price", 0, round(MAX_LOAN * 100), 75, step=5) / 100
-            answers["loan_years"] = b.number_input("Loan length (years)", 5, 25 if loan == "HDB loan" else 30, 25, key=f"length {loan}")
-            rate = dict(min_value=0.0, max_value=15.0, step=0.1, format="%.2f")
-            answers["first_rate"] = c.number_input(f"Rate, first {INTRO_YEARS} years (%)", value=usual["first_rate"] * 100, key=f"first {loan}", **rate) / 100
-            answers["later_rate"] = d.number_input("Rate after that (%)", value=usual["later_rate"] * 100, key=f"later {loan}", **rate) / 100
+    low, high = 100_000, 2_000_000
+    start = 600_000 if value is None else min(high, max(low, 5_000 * round(value["price"]["price"] / 5_000)))
+    a, b, c = rows[0]
+    price = a.slider("Price you buy for", low, high, start, step=5_000, format="$%,d", key=f"buy price {flat}")
+    years = b.slider("Years until you sell", MIN_YEARS, 30, 10, help="Resale flats have a 5-year minimum stay, so 5 is the earliest.")
+    rate = c.slider("Loan interest rate", 0.0, 6.0, usual["later_rate"] * 100, step=0.1, format="%.1f%%", key=f"rate {loan}", disabled=none,
+                    help="The average over the whole time. HDB loans are 2.6%. Bank loans are about 2% now and passed 4% in 2023.") / 100
+    a, b, c = rows[1]
+    share = a.slider("Loan, share of the price", 0, round(MAX_LOAN * 100), 0 if none else 75, step=5, format="%d%%", key=f"share {loan}", disabled=none) / 100
+    renovation = b.slider("Renovation", 0, 200_000, 0, step=5_000, format="$%,d")
+    profit = c.slider("Profit you want", 0, 500_000, 0, step=10_000, format="$%,d", help="On top of getting your money back.")
+    rent = rows[2][0].slider("Rent you save a month", 0, 6_000, 0, step=100, format="$%,d",
+                             help="What you would pay to rent if you did not buy. It lowers the price you need.")
+    more = {}
+    with st.expander("Fees and other details"):
         a, b, c, d = st.columns(4)
-        answers["buying_agent"] = a.number_input("Your agent when buying (%)", 0.0, 5.0, 1.0, step=0.5, help="9% GST is added.") / 100
-        answers["selling_agent"] = b.number_input("Your agent when selling (%)", 0.0, 5.0, 2.0, step=0.5, help="9% GST is added.") / 100
-        answers["buying_fees"] = c.number_input("Legal and admin, buying ($)", 0, 100_000, usual["buying_fees"], step=100, key=f"buying fees {loan}")
-        answers["selling_fees"] = d.number_input("Legal and admin, selling ($)", 0, 100_000, usual["selling_fees"], step=100, key=f"selling fees {loan}")
-        a, b, c = st.columns(3)
-        answers["renovation"] = a.number_input("Renovation ($)", 0, 1_000_000, 0, step=5_000)
-        answers["monthly_costs"] = b.number_input("Running costs a month ($)", 0, 20_000, 0, step=10, help="Town council charges, property tax, repairs.")
-        answers["monthly_rent_saved"] = c.number_input("Rent you save a month ($)", 0, 20_000, 0, step=100,
-                                                      help="What you would pay to rent if you did not buy. It lowers the price you need.")
-        a, b, c = st.columns(3)
-        answers["savings_rate"] = a.number_input("Savings would earn (%)", 0.0, 15.0, 2.5, step=0.1, help="2.5% is what the CPF Ordinary Account pays.") / 100
-        answers["profit"] = b.number_input("Profit you want on top ($)", 0, 5_000_000, 0, step=10_000)
-        answers["cpf_share"] = c.number_input("Paid from CPF (%)", 0, 100, 100, step=10,
-                                              help="Share of the down payment and instalments. It changes how much of the sale is cash, not the profit.") / 100
-    return Plan(price=price, years=years, loan=loan, buyer=buyer, **answers)
+        more["buying_agent"] = a.number_input("Your agent when buying (%)", 0.0, 5.0, 1.0, step=0.5, help="9% GST is added.") / 100
+        more["selling_agent"] = b.number_input("Your agent when selling (%)", 0.0, 5.0, 2.0, step=0.5, help="9% GST is added.") / 100
+        more["buying_fees"] = c.number_input("Legal and admin, buying ($)", 0, 100_000, usual["buying_fees"], step=100, key=f"buying fees {loan}")
+        more["selling_fees"] = d.number_input("Legal and admin, selling ($)", 0, 100_000, usual["selling_fees"], step=100, key=f"selling fees {loan}")
+        a, b, c, d = st.columns(4)
+        more["loan_years"] = a.number_input("Loan length (years)", 5, 30 if loan == "Bank loan" else 25, 25, key=f"length {loan}", disabled=none)
+        more["monthly_costs"] = b.number_input("Running costs a month ($)", 0, 20_000, 0, step=10, help="Town council charges, property tax, repairs.")
+        more["savings_rate"] = c.number_input("Savings would earn (%)", 0.0, 15.0, 2.5, step=0.1, help="2.5% is what the CPF Ordinary Account pays.") / 100
+        more["cpf_share"] = d.number_input("Paid from CPF (%)", 0, 100, 100, step=10,
+                                           help="Share of the down payment and instalments. It changes how much of the sale is cash, not the profit.") / 100
+    return Plan(price=price, years=years, loan=loan, buyer=buyer, loan_share=share, first_rate=rate, later_rate=rate,
+                renovation=renovation, profit=profit, monthly_rent_saved=rent, **more)
 
 
 def target_chart(plan: Plan, value: dict | None) -> alt.LayerChart:
@@ -371,7 +373,7 @@ def show_grid(plan: Plan) -> None:
     st.markdown("#### What to sell for, by year and interest rate" if plan.loan_share else "#### What to sell for, by year")
     goals = {"Get your money back": "money_back", "Beat savings": "beat_savings"}
     goal = st.segmented_control("Goal", list(goals), default="Get your money back", label_visibility="collapsed") or "Get your money back"
-    name = "Your rate" if plan.first_rate == plan.later_rate else "Your rates"
+    name = "Your rate"
     grid = pd.DataFrame(by_year_and_rate(plan, goals[goal]))
     grid["column"] = [("Sell for" if not plan.loan_share else name) if pd.isna(r) else f"{100 * r:.1f}%" for r in grid["rate"]]
     grid["row"] = [f"{y} years" + (" (yours)" if y == plan.years else "") for y in grid["years"]]
@@ -379,21 +381,24 @@ def show_grid(plan: Plan) -> None:
     st.table(grid.pivot(index="row", columns="column", values="cell").loc[grid["row"].unique(), grid["column"].unique()]
              .rename_axis(index="Sell after", columns=None))
     st.caption("In brackets: the change from the price you paid."
-               + (f" {name}: {100 * plan.first_rate:.1f}%" + ("" if plan.first_rate == plan.later_rate else f" for {INTRO_YEARS} years, then {100 * plan.later_rate:.1f}%")
-                  + ". The other columns keep one rate for the whole loan." if plan.loan_share else ""))
+               + (f" Your rate is {100 * plan.first_rate:.1f}%." if plan.loan_share else ""))
+
+
+def show_answer(plan: Plan) -> None:
+    """The final price. Drawn above the sliders so it stays in view while they move."""
+    t = target(plan)
+    goal = f"make {rounded(plan.profit)}" if plan.profit else "get your money back"
+    with st.container(border=True):
+        st.markdown(f"## {md('Sell for ' + rounded(t['money_back']))}")
+        st.markdown(md(f"to {goal} after {plan.years} years. That is **{100 * (t['money_back'] / plan.price - 1):+.0f}%** from the price you paid, "
+                       f"or {100 * t['yearly_growth_money_back']:+.1f}% a year.  \n"
+                       f"To also beat {100 * plan.savings_rate:.1f}% a year in savings, sell for **{rounded(t['beat_savings'])}**."))
 
 
 def show_plan(plan: Plan, value: dict | None) -> None:
     t = target(plan)
-    extra = f" plus your {rounded(plan.profit)} profit" if plan.profit else ""
-    st.markdown(f"### {md(rounded(t['money_back']))} to get your money back")
-    st.markdown(md(f"Selling after {plan.years} years for this covers everything you paid{extra}. It needs prices to change by "
-                   f"**{100 * t['yearly_growth_money_back']:+.1f}% a year**."))
-    st.markdown(f"### {md(rounded(t['beat_savings']))} to beat savings")
-    st.markdown(md(f"Your own money could have earned {100 * plan.savings_rate:.1f}% a year instead. Above this price, buying "
-                   f"did better than that. It needs **{100 * t['yearly_growth_beat_savings']:+.1f}% a year**."))
     if not plan.monthly_rent_saved:
-        st.caption("Rent is not counted. If you would be renting otherwise, add it under the details: it can lower both prices a lot.")
+        st.caption("Rent is not counted. If you would be renting otherwise, move the rent slider: it can lower the price a lot.")
 
     show_grid(plan)
 
@@ -418,8 +423,7 @@ def show_plan(plan: Plan, value: dict | None) -> None:
     costs["Sale price to get your money back"] = t["money_back"]
     st.table(pd.DataFrame({"": costs.keys(), "Amount": [md(f"${v:,.0f}".replace("$-", "−$")) for v in costs.values()]}).set_index(""))
     if plan.loan_share:
-        later = f", then ${t['later_instalment']:,.0f}" if abs(t["later_instalment"] - t["first_instalment"]) > 1 and t["later_instalment"] else ""
-        st.markdown(md(f"**Monthly instalment:** ${t['first_instalment']:,.0f}{later}."))
+        st.markdown(md(f"**Monthly instalment:** ${t['first_instalment']:,.0f}."))
     s = if_sold_for(plan, t["money_back"])
     cash = f"{rounded(s['cash'])} is left in cash" if s["cash"] >= 0 else f"you top up {rounded(-s['cash'])} in cash for the selling costs"
     st.markdown(md(f"**On the day you sell for {rounded(t['money_back'])}:** {rounded(s['loan_left'])} repays the loan, "
@@ -430,8 +434,8 @@ def show_plan(plan: Plan, value: dict | None) -> None:
             "- An ordinary resale flat. Plus and Prime flats have a 10-year minimum stay and other rules.\n"
             "- No seller's stamp duty: it ends after 4 years, and you cannot sell before 5.\n"
             "- No tax on the profit, which is usual when the flat was your home and you do not trade property.\n"
-            "- HDB loan: 2.6%, which follows the CPF rate and has not changed for over 20 years. Bank loan: about 2% now for 2 years, then 3%, "
-            "which is a guess. Bank rates passed 4% in 2023, so try that too.\n"
+            "- HDB loan: 2.6%, which follows the CPF rate and has not changed for over 20 years. Bank loan: 3%, a guess "
+            "between about 2% now and the 4% or more of 2023. Slide it to test.\n"
             "- Not counted: CPF grants, the resale levy, cash paid above valuation, insurance and early repayment fees.\n"
             "- Already own a home? A married couple with a citizen may get the 20% back by selling the first home within 6 months.\n"
             "- A guide, not financial advice. Check with HDB, IRAS or your bank before you buy."))
@@ -441,10 +445,14 @@ def calculator_page() -> None:
     picked = pick_flat(load_service(), "calculator", label="Block, street or town (optional)")
     value = load_service().value(*picked) if picked else None
     if value:
-        st.caption(md(f"Estimated at {rounded(value['price']['price'])} today. Change the price below if yours is different."))
+        st.caption(md(f"Estimated at {rounded(value['price']['price'])} today. Slide the price if yours is different."))
         for warning in value["warnings"]:
             st.warning(warning, icon=":material/info:")
-    show_plan(ask_plan(value), value)
+    answer = st.container()
+    plan = ask_plan(value)
+    with answer:
+        show_answer(plan)
+    show_plan(plan, value)
 
 
 def show_track_record() -> None:

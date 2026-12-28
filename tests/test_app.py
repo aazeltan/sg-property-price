@@ -259,11 +259,16 @@ def test_calculator_page(service, monkeypatch):
     monkeypatch.setattr(PriceService, "load", staticmethod(lambda: service))
     page = AppTest.from_file("../streamlit_app.py", default_timeout=30).run()
     said = lambda text: any(text in m.value for m in page.markdown)  # noqa: E731
-    assert not page.exception and said("to get your money back") and not said("Is that likely")
+    assert not page.exception and said("to get your money back after 10 years") and not said("Is that likely")
     next(b for b in page.selectbox if b.key == "address calculator").select(STREET).run()
     assert not page.exception and said("Is that likely")
     for loan in ("Bank loan", "No loan"):
         next(b for b in page.selectbox if b.label == "How you pay").select(loan).run()
         assert not page.exception
-    next(n for n in page.number_input if n.label == "You sell after (years)").set_value(20).run()
+    slide = lambda label, to: next(n for n in page.slider if n.label == label).set_value(to).run()  # noqa: E731
+    before = next(m.value for m in page.markdown if "Sell for" in m.value)
+    assert next(n for n in page.slider if n.label == "Loan interest rate").disabled  # no loan, no rate
+    slide("Profit you want", 50_000)
+    assert said("to make") and next(m.value for m in page.markdown if "Sell for" in m.value) != before
+    slide("Years until you sell", 20)
     assert not page.exception and any("stops at 10 years" in i.value for i in page.info)
