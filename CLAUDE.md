@@ -46,7 +46,7 @@ notebook**: clean code, tests, a deployed app, automated retraining.
 - Floor on error is roughly 2.5% (twin flats differ by 3.4%), so stop tuning; new
   information matters more. Test on Jan 2027+ sales next, as 2026 has been seen twice.
 - CatBoost with monotone rules needs a zero-mean target, or it is about 11% off.
-- **App: online since 22 Dec 2026 (set up as private).** `streamlit_app.py` (page) and `api.py` (FastAPI) are thin
+- **App: online since 22 Dec 2026 (set up as private)** at https://singapore-property-prices.streamlit.app/. `streamlit_app.py` (page) and `api.py` (FastAPI) are thin
   layers over `PriceService` (`service.py`). Put new logic there, never in the page. The page
   calls it directly, not over HTTP, because Streamlit's free hosting runs one process
   (Hugging Face appears to have dropped free Docker hosting in 2026). `models/price_model.joblib`

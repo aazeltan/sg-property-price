@@ -1,5 +1,7 @@
 # What is this HDB flat worth?
 
+**[Open the app](https://singapore-property-prices.streamlit.app/)**
+
 Pick a Singapore HDB flat, or paste a listing, and get today's price with a likely range, the reasons
 behind it, and a 5 and 10 year outlook. Built on 993,585 resale transactions from 1990 to 2026.
 
