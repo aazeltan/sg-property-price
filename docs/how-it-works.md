@@ -130,6 +130,25 @@ Rules and rates, checked on 26 December 2026. The official pages were read throu
 Left out: CPF grants, the resale levy, cash above valuation, insurance, early repayment fees, and Plus and Prime rules. Between 0, 5
 and 10 years the outlook is filled in smoothly; only 5 and 10 years were checked against the past.
 
+## The instant website
+
+The free host puts the Streamlit app to sleep after 12 hours without visitors. `site/` is a second version that
+never sleeps, because it has no server: `build_site.py` works out every price in advance and the page looks them up.
+
+A price depends on four things: block, flat type, floor band and size. The first three have about 97,000 combinations,
+few enough to store. For size, it stores the smallest, median and largest flat sold in the block and fills in between.
+On 3,000 sales in 2026 that was 0.04% from the live model on average, and 6% at worst. Storing the median size only was 0.64%
+and 23.5%. At sizes picked at random, which rarely sell, the gap averages about 1%, and was up to 5% in a check of 39. Reasons are stored for the median size; at other sizes the difference is added to "Size and flat type".
+
+Streets and towns are stored too, at five sizes, with a new entry wherever a shorter block drops out as the floor rises. Each town is its own file, so a visitor downloads only the one they pick.
+Past sales load separately, after the price.
+
+The outlook and the profit calculator run in the visitor's browser, so their sums exist twice: in Python and in
+`site/sums.js`. `tests/test_site.py` runs the JavaScript and compares it with Python, so the two cannot drift apart unnoticed.
+The rules and rates come from Python, so they are only written once.
+
+Rebuild it after every retrain: `python build_site.py` takes about 20 minutes, nearly all of it on the reasons.
+
 ## Pasting a listing
 
 Paste a listing, or describe a flat in your own words, and the app fills in the form, asks about anything

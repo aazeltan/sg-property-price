@@ -4,24 +4,9 @@ import pytest
 
 from sgprice.flats import FlatFinder, UnknownFlat
 from sgprice.listing import ReadFailed
-from sgprice.outlook import Outlook
 from sgprice.service import PriceService, range_across
 
 ROAD = "Bedok Nth Ave 1"
-
-
-@pytest.fixture(scope="module")
-def finder(sales, buildings):
-    return FlatFinder(sales, buildings)
-
-
-@pytest.fixture(scope="module")
-def service(sales, buildings, finder, model):
-    outlook = Outlook()
-    outlook.inflation, outlook.real_growth = 0.02, 0.01
-    outlook.market_sd, outlook.flat_sd, outlook.usual_ageing = {5: 0.2, 10: 0.3}, {5: 0.1, 10: 0.1}, {5: 0.05, 10: 0.1}
-    outlook.curve = np.arange(100) * 0.01
-    return PriceService(model, outlook, finder, sales)
 
 
 def test_finder_fills_in_the_block_facts(finder):

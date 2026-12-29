@@ -66,6 +66,11 @@ notebook**: clean code, tests, a deployed app, automated retraining.
 - **Profit calculator: done** (`profit.py`). The owner wants sliders with the final price on top. Sale price needed after 5 to 30 years to get money back and to beat savings. Rules and
   rates were checked 26 Dec 2026 (sources in `docs/how-it-works.md`): recheck them and update `CHECKED` when they change. CPF and HDB rates are
   set every quarter. Official sites (iras, hdb, cpf, mas) are blocked here, but a web search limited to those sites works.
+- **Instant website: built, for Vercel** (`site/`, `vercel.json`, `.vercelignore`). The owner wants portfolio visitors never to meet a sleeping
+  app. Every price is stored in advance by `build_site.py` (about 20 minutes; `--towns SERANGOON` for a quick try). Run it after every retrain
+  and whenever a price, outlook, scenario or calculator number changes in Python. The sums in `site/sums.js` repeat `profit.py`, `outlook.py` and `service.py`:
+  change both, `tests/test_site.py` compares them. Page wording is also repeated in `site/app.js` and `streamlit_app.py`.
+  Listings stay on Streamlit. `site/data` adds a few MB to git per rebuild.
 - The host swaps files under a running app, so anything cached in `streamlit_app.py` must be keyed on `version()`.
 - Say "median", not "typical", in anything the user sees.
 

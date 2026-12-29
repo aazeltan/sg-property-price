@@ -42,7 +42,9 @@ flowchart LR
     C --> D[train.py]
     D --> E[Saved model]
     E --> F[PriceService]
-    F --> G[Web page: Streamlit]
+    F --> G[Full app: Streamlit]
+    F --> I[build_site.py: every price in advance]
+    I --> J[Instant website: no server]
     F --> H[Web service: FastAPI]
 ```
 
@@ -57,6 +59,7 @@ python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 streamlit run streamlit_app.py    # the web page
 uvicorn api:app                   # the web service, docs at /docs
+python -m http.server -d site     # the instant website, on http://localhost:8000
 python -m pytest                  # the tests
 ```
 
@@ -64,7 +67,7 @@ To rebuild everything, put the CSV files from the
 [HDB resale collection](https://data.gov.sg/dataset/resale-flat-prices) into `data/raw/resale/`, then:
 
 ```bash
-python build_dataset.py && python build_map.py && python train.py
+python build_dataset.py && python build_map.py && python train.py && python build_site.py
 ```
 
 Known addresses are already located. New ones need a free [OneMap](https://www.onemap.gov.sg/apidocs/register)
@@ -89,6 +92,9 @@ src/sgprice/scenarios.py what-if replays of past policy periods
 src/sgprice/profit.py   stamp duty, loan and the sale price needed for a profit
 streamlit_app.py        the web page
 api.py                  the web service
+build_site.py           works out every price in advance for the instant website
+src/sgprice/site.py     what goes into those files
+site/                   the instant website: page, sums in JavaScript, and data
 src/sgprice/service.py  everything the app can answer about one flat
 src/sgprice/flats.py    looks up town, lease and MRT distance from an address
 src/sgprice/listing.py  reads a pasted listing, checks it, asks what is missing

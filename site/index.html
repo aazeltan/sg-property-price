@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>What is this HDB flat worth?</title>
+<meta name="description" content="Pick a Singapore HDB resale flat and see its price today, the reasons behind it, a 5 and 10 year outlook, and what to sell it for.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta property="og:title" content="What is this HDB flat worth?">
+<meta property="og:description" content="Price today with reasons, a 5 and 10 year outlook, and a profit calculator, from 993,585 resale transactions.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M5 30V8h13v22M18 30V14h9v16M9 13h5M9 18h5M9 23h5' fill='none' stroke='%231f66b5' stroke-width='3'/></svg>">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,400;7..72,600&display=swap" media="print" onload="this.media='all'">
+<link rel="stylesheet" href="style.css">
+<link rel="modulepreload" href="sums.js">
+<link rel="preload" href="data/index.json" as="fetch" crossorigin>
+</head><body><main>
+<h1>What is this HDB flat worth?</h1>
+<nav role="tablist" aria-label="Sections">
+<a role="tab" id="tab-price" href="#price" aria-controls="price">Price a flat</a>
+<a role="tab" id="tab-calculator" href="#calculator" aria-controls="calculator">Profit calculator</a>
+<a role="tab" id="tab-map" href="#map" aria-controls="map">Price history map</a>
+<a role="tab" id="tab-accuracy" href="#accuracy" aria-controls="accuracy">How accurate is it?</a>
+</nav>
+<section role="tabpanel" id="price" aria-labelledby="tab-price"><p class="soft">Loading prices…</p></section>
+<section role="tabpanel" id="calculator" aria-labelledby="tab-calculator" hidden></section>
+<section role="tabpanel" id="map" aria-labelledby="tab-map" hidden></section>
+<section role="tabpanel" id="accuracy" aria-labelledby="tab-accuracy" hidden></section>
+<footer>
+<p>Got a listing to paste? Use the <a href="https://singapore-property-prices.streamlit.app/">full version</a>. It sleeps when nobody uses it, so it may take a minute or two to wake.</p>
+<p>A personal project, not financial advice. Data: HDB, SingStat, URA and OneMap. <a href="https://github.com/aazeltan/sg-property-price">How it was built</a></p>
+</footer>
+</main>
+<noscript>This page needs JavaScript to work out prices.</noscript>
+<script type="module" src="app.js"></script>
+</body></html>

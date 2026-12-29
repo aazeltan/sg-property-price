@@ -53,3 +53,22 @@ def buildings():
     old = [(str(b), road, 12.0, 1979 + b, ("4 ROOM",) if b % 2 else ("5 ROOM",)) for b in range(30)]
     new = [("3A", road, 20.0, 2020, ("4 ROOM", "3 ROOM")), ("90", road, 10.0, 1980, ()), ("1", "NEW STREET", 9.0, 2021, ("4 ROOM",))]
     return pd.DataFrame(old + new, columns=["block", "road", "max_floor", "year_built", "flat_types"])
+
+
+@pytest.fixture(scope="session")
+def finder(sales, buildings):
+    from sgprice.flats import FlatFinder
+
+    return FlatFinder(sales, buildings)
+
+
+@pytest.fixture(scope="session")
+def service(sales, finder, model):
+    from sgprice.outlook import Outlook
+    from sgprice.service import PriceService
+
+    outlook = Outlook()
+    outlook.inflation, outlook.real_growth = 0.02, 0.01
+    outlook.market_sd, outlook.flat_sd, outlook.usual_ageing = {5: 0.2, 10: 0.3}, {5: 0.1, 10: 0.1}, {5: 0.05, 10: 0.1}
+    outlook.curve = np.arange(100) * 0.01
+    return PriceService(model, outlook, finder, sales)

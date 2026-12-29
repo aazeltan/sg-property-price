@@ -130,6 +130,18 @@ class FlatFinder:
         top = int(self.buildings.at[(block, road), "max_floor"])
         return {"max_floor": top, "middle_floor": max(1, top // 2), "flat_types": found}
 
+    def every_flat(self) -> pd.DataFrame:
+        """One row for each flat type in each block we can price, in the order of `addresses`."""
+        rows = []
+        for address in self.addresses():
+            block, road = self._parse(address)
+            for flat_type in self.options(address)["flat_types"]:
+                rows.append(self._facts(block, road, flat_type) | {
+                    "block": block, "road": road, "flat_type": flat_type, "max_floor": self.buildings.at[(block, road), "max_floor"]})
+        flats = pd.DataFrame(rows)
+        borrowed = flats["borrowed_from"].astype(object)  # pandas would turn None into NaN, which counts as true
+        return flats.assign(borrowed_from=borrowed.where(borrowed.notna(), None).astype(object))
+
     def find(self, address: str, flat_type: str, floor: int, area: float | None = None) -> pd.DataFrame:
         """One-row table ready for PriceModel. Without an area, uses the median size.
 

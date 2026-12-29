@@ -1,0 +1,4 @@
+# Vercel only needs the finished page, not the Python project or the model
+/*
+!/site
+!/vercel.json

@@ -128,7 +128,7 @@ class PriceService:
             "flat": {
                 "address": name, "town": f["town"], "flat_type": f["flat_type"], "floor": floor,
                 "area_sqm": float(f["floor_area_sqm"]), "lease_years_left": round(float(f["remaining_lease_yrs"]), 1),
-                "nearest_mrt": re.sub(r"\s*(MRT|LRT)?\s*STATION.*$", "", f["nearest_mrt"], flags=re.I), "mrt_km": round(float(f["dist_mrt_km"]), 2),
+                "nearest_mrt": self.mrt_name(f["nearest_mrt"]), "mrt_km": round(float(f["dist_mrt_km"]), 2),
             },
             "place": place,  # None for an exact block
             "market_month": self.data_up_to,
@@ -151,6 +151,10 @@ class PriceService:
         blocks = self.finder.blocks_in(address)
         sales = sales[sales["address"].isin(blocks)]
         return sales.sample(PLACE_SALES_SHOWN, random_state=0) if len(sales) > PLACE_SALES_SHOWN else sales
+
+    @staticmethod
+    def mrt_name(station: str) -> str:
+        return re.sub(r"\s*(MRT|LRT)?\s*STATION.*$", "", station, flags=re.I)
 
     @staticmethod
     def _warnings(f: pd.Series, has_sales: bool) -> list[str]:
