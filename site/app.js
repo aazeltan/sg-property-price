@@ -100,10 +100,10 @@ function segments(names, chosen, change) {
 }
 
 /** The search box. Calls change(place), or change(null) when emptied. */
-function finder(label, change) {
+function finder(label, change, hint) {
   const id = `f${++made}`;
   const input = el('input', { id, type: 'text', role: 'combobox', autocomplete: 'off', spellcheck: 'false', 'aria-autocomplete': 'list',
-    'aria-expanded': 'false', 'aria-controls': `${id}-list`, placeholder: 'Type a block, a street or a town' });
+    'aria-expanded': 'false', 'aria-controls': `${id}-list`, 'aria-describedby': hint ? `${id}-hint` : null, placeholder: 'Type a block, a street or a town' });
   const list = el('ul', { id: `${id}-list`, class: 'list', role: 'listbox', 'aria-label': label, hidden: true });
   let found = [];
   let at = 0;
@@ -154,16 +154,16 @@ function finder(label, change) {
       if (found.length) pick(found[at]);
     } else if (e.key === 'Escape') show(chosen);
   });
-  return { node: el('div', { class: 'find' }, el('label', { for: id }, label), input, list), show };
+  return { node: el('div', {}, el('div', { class: 'find' }, el('label', { for: id }, label), input, list), hint && el('p', { class: 'soft hint', id: `${id}-hint` }, hint)), show };
 }
 
 /** Search box, flat type, floor and size. Calls change(flat), or change(null) when there is none. */
-function flatForm(label, change) {
+function flatForm(label, change, hint = null) {
   const extra = el('div', { class: 'grid' });
   const status = el('div', { 'aria-live': 'polite' });
   let current = 0; // ignore answers that arrive after another choice
   let last = null;
-  const search_ = finder(label, (place) => choose(place));
+  const search_ = finder(label, (place) => choose(place), hint);
 
   async function choose(place, wanted = {}) {
     const turn = ++current;
@@ -386,7 +386,8 @@ function showPrice(flat) {
 
   return [
     ...flat.notes.map((n) => el('p', { class: 'note' }, n)),
-    el('div', { class: 'answer' }, el('h2', {}, `${money(p.price)} today`), el('p', {}, likely, about),
+    place.name === START.name && el('p', { class: 'note' }, b('This is an example flat. '), 'Search above to price your own.'),
+    el('div', { class: 'answer' }, el('p', {}, `${sentence(type)} flat, ${title(place.name)}, floor ${flat.floor}, ${Math.round(flat.area)} sqm`), el('h2', {}, `${money(p.price)} today`), el('p', {}, likely, about),
       el('button', { type: 'button', style: 'margin-top:8px', onclick: () => { calculatorForm.choose(place, flat); location.hash = 'calculator'; } }, 'What should I sell it for later?')),
     el('h3', {}, 'Why this price'),
     el('p', {}, `Starting from the average flat sold (${money(v.average)}), these push the price up or down.`),
@@ -408,7 +409,7 @@ function showPrice(flat) {
       el('p', { class: 'soft' }, 'Policies were never the only cause, so this shows what the market did, not what a policy did.')),
     plusRules(last),
     list,
-  ].flat();
+  ].flat().filter(Boolean);
 }
 
 let plusCut = 10;
@@ -609,8 +610,9 @@ async function start() {
   }
   places = listPlaces();
   const result = el('div');
-  const form = flatForm('Block, street or town', (flat) => result.replaceChildren(...(flat ? showPrice(flat)
-    : [el('p', {}, "Choose a block to see today's price, the reasons behind it, and a 5 and 10 year outlook. Not sure of the block? Pick a street or a whole town.")])));
+  const form = flatForm('Search for your flat', (flat) => result.replaceChildren(...(flat ? showPrice(flat)
+    : [el('p', {}, "Choose a block to see today's price, the reasons behind it, and a 5 and 10 year outlook. Not sure of the block? Pick a street or a whole town.")])),
+  'Type a block (684B Choa Chu Kang Crescent), a street (Ang Mo Kio Avenue 3) or a town (Toa Payoh). Short forms work too, like “684b cck cres”.');
   $('price').replaceChildren(form.node, result);
   calculator($('calculator'));
   addEventListener('hashchange', openTab);
