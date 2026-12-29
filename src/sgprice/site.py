@@ -110,32 +110,38 @@ def blocks(service: PriceService, flats: pd.DataFrame, say=print) -> list[dict]:
 def places(service: PriceService, names: list[str], say=print) -> list[tuple[str, str, dict]]:
     """(place, flat type, record) for streets and towns: the median block, with a range over all of them."""
     out, middle_flats, stored_bands = [], [], []
+
+    def record_of(same: pd.DataFrame) -> dict:
+        medians = same["median_area"]
+        usual = float(medians.median())
+        sizes = _sizes(same["min_area"].min(), medians.quantile(0.1), usual, medians.quantile(0.9), same["max_area"].max())
+        # Shorter blocks drop out as the floor rises, so start a new band there as well as every 3 floors
+        floors = int(same["max_floor"].max())
+        starts = sorted({*range(1, floors + 1, BAND), *(int(f) + 1 for f in same["max_floor"].unique() if f < floors)})
+        b = _bands(same.reset_index(drop=True), service, starts)
+        table = _at_sizes(service, b, pd.Series([sizes] * len(b), index=b.index))
+        table["band"] = b["band"].to_numpy()[table["at"]]
+        bands = [{"price": [], "low": [], "high": []} for _ in starts]
+        for (band, size), every in table.groupby(["band", "floor_area_sqm"]):
+            low, high = range_across(every)
+            middle = every.iloc[every["price"].argsort().iloc[(len(every) - 1) // 2]]
+            for key, value in (("price", middle["price"]), ("low", low), ("high", high)):
+                bands[band][key] += _hundreds([value])
+            if size == round(usual, 1):
+                leases = b.loc[every["at"], "remaining_lease_yrs"]
+                bands[band] |= {"blocks": len(every), "leases": [round(leases.min()), round(leases.max())]}
+                middle_flats.append(b.loc[int(middle["at"])].to_dict() | {"floor_area_sqm": usual})
+                stored_bands.append(bands[band])
+        return {"sizes": sizes, "usual": usual, "floors": floors, "starts": starts, "notes": [], "bands": bands}
+
     for name in names:
+        kind = "town" if name.endswith(WHOLE_TOWN) else "street"
         for flat_type, same in service.finder._in_place(name).groupby("flat_type"):
-            medians = same["median_area"]
-            usual = float(medians.median())
-            sizes = _sizes(same["min_area"].min(), medians.quantile(0.1), usual, medians.quantile(0.9), same["max_area"].max())
-            # Shorter blocks drop out as the floor rises, so start a new band there as well as every 3 floors
-            floors = int(same["max_floor"].max())
-            starts = sorted({*range(1, floors + 1, BAND), *(int(f) + 1 for f in same["max_floor"].unique() if f < floors)})
-            b = _bands(same.reset_index(drop=True), service, starts)
-            table = _at_sizes(service, b, pd.Series([sizes] * len(b), index=b.index))
-            table["band"] = b["band"].to_numpy()[table["at"]]
-            bands = [{"price": [], "low": [], "high": []} for _ in range(b["band"].max() + 1)]
-            for (band, size), every in table.groupby(["band", "floor_area_sqm"]):
-                low, high = range_across(every)
-                middle = every.iloc[every["price"].argsort().iloc[(len(every) - 1) // 2]]
-                for key, value in (("price", middle["price"]), ("low", low), ("high", high)):
-                    bands[band][key] += _hundreds([value])
-                if size == round(usual, 1):
-                    leases = b.loc[every["at"], "remaining_lease_yrs"]
-                    bands[band] |= {"blocks": len(every), "leases": [round(leases.min()), round(leases.max())]}
-                    middle_flats.append(b.loc[int(middle["at"])].to_dict() | {"floor_area_sqm": usual})
-                    stored_bands.append(bands[band])
-            out.append((name, flat_type, {
-                "kind": "town" if name.endswith(WHOLE_TOWN) else "street", "sizes": sizes, "usual": usual,
-                "floors": floors, "starts": starts, "notes": [], "bands": bands,
-            }))
+            record = {"kind": kind, **record_of(same)}
+            by_lease = same.groupby("lease_from")
+            if len(by_lease) > 1:  # one more record for each group of blocks with a similar lease
+                record["by_lease"] = {int(years): record_of(some) for years, some in by_lease}
+            out.append((name, flat_type, record))
     flats = pd.DataFrame(middle_flats)
     lease = flats["remaining_lease_yrs"]
     for band, years, ageing, why in zip(stored_bands, lease, _ageing(service, lease), _reasons(service, flats, say)):
@@ -158,9 +164,11 @@ def common(service: PriceService, reports: Path = Path("reports")) -> dict:
         },
         "scenarios": stories,
         "profit": {
-            "duty": [[None if math.isinf(size) else size, rate] for size, rate in profit.STAMP_DUTY], "buyers": profit.BUYERS,
+            "duty": {y: [[None if math.isinf(size) else size, rate] for size, rate in bands] for y, bands in profit.STAMP_DUTY.items()},
+            "buyers": profit.BUYERS,
             "loans": profit.LOANS, "mortgage_duty": profit.MORTGAGE_DUTY, "mortgage_duty_cap": profit.MORTGAGE_DUTY_CAP,
             "gst": profit.GST, "cpf_rate": profit.CPF_RATE, "min_years": profit.MIN_YEARS, "max_loan": profit.MAX_LOAN,
+            "first_year": profit.FIRST_YEAR, "max_loan_before": profit.MAX_LOAN_BEFORE, "grid_ahead": profit.GRID_AHEAD,
             "bank_min_cash": profit.BANK_MIN_CASH, "grid_years": profit.GRID_YEARS, "grid_rates": profit.GRID_RATES,
             "intro_years": profit.INTRO_YEARS, "checked": profit.CHECKED,
         },

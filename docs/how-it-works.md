@@ -66,7 +66,12 @@ and floor, and shows the median. The range covers all those blocks. Checked on 3
 | Known | Average error | Within 10% | Range held (aim: 80%) |
 |---|---|---|---|
 | Street | 5.2% | 87% | 74% |
+| Street and years of lease left | 3.9% | 95% | 75% |
 | Town only | 9.1% | 65% | 73% |
+| Town and years of lease left | 5.4% | 87% | 74% |
+
+Blocks in one town can have 45 or 95 years of lease left, so the price can be narrowed to blocks with 50 to 59 years left, 60 to 69 and so on.
+An exact block needs no such choice: its lease is a fact.
 
 ## Blocks with few or no sales
 
@@ -127,6 +132,24 @@ Rules and rates, checked on 26 December 2026. The official pages were read throu
 | Legal and admin fees | Rounded guesses: about $1,300 to buy and $500 to sell through HDB, $2,800 each with a private lawyer | [HDB fee rules](https://sso.agc.gov.sg/SL/HDA1959-R2), [CPF](https://www.cpf.gov.sg/member/infohub/educational-resources/hdb-option-fee-and-housing-expenses-you-should-know) |
 | Tax on the profit | None, unless you trade property | [IRAS](https://www.iras.gov.sg/taxes/individual-income-tax/basics-of-individual-income-tax/what-is-taxable-what-is-not/gains-from-sale-of-property-shares-and-financial-instruments) |
 
+### If you already bought
+
+Give the year of purchase to see the costs so far: stamp duty, agent, legal fees, renovation, loan interest and running costs, with the
+loan still owed and the CPF to put back. Selling years then count from today, and a separate loan rate covers the years ahead.
+
+The rules of the purchase year apply, taken as they stood on 1 July because only the year is asked:
+
+| Rule | By year of purchase | Source |
+|---|---|---|
+| Buyer's Stamp Duty | Up to 3% before 2018, up to 4% from 2018, up to 6% from 2023 | [IRAS](https://www.iras.gov.sg/quick-links/tax-rates/stamp-duty) |
+| Additional duty, permanent resident's first home | 0%, then 5% from 2013 | [IRAS](https://www.iras.gov.sg/taxes/stamp-duty/for-property/buying-or-acquiring-property/additional-buyer's-stamp-duty-(absd)) |
+| Additional duty, citizen's second home | 0%, 7% from 2013, 12% from 2019, 17% from 2022, 20% from 2023 | Same |
+| GST on the buying agent's fee | 3%, 4% from 2003, 5% from 2004, 7% from 2007, 8% from 2023, 9% from 2024 | [IRAS](https://www.iras.gov.sg/quick-links/tax-rates/goods-and-services-tax-(gst)-rates) |
+
+Purchases start in 2000 because the HDB loan rate (2.6%) and CPF rate (2.5%) have been the same since 1999. That start date, the 90% loan
+limit before Dec 2021 and the 0% additional duty before 2013 are from general knowledge: the searches did not return an official page for them.
+Bank rates differed for every buyer, so the 2% average so far is only a starting point for the slider.
+
 Left out: CPF grants, the resale levy, cash above valuation, insurance, early repayment fees, and Plus and Prime rules. Between 0, 5
 and 10 years the outlook is filled in smoothly; only 5 and 10 years were checked against the past.
 
@@ -140,14 +163,14 @@ few enough to store. For size, it stores the smallest, median and largest flat s
 On 3,000 sales in 2026 that was 0.04% from the live model on average, and 6% at worst. Storing the median size only was 0.64%
 and 23.5%. At sizes picked at random, which rarely sell, the gap averages about 1%, and was up to 5% in a check of 39. Reasons are stored for the median size; at other sizes the difference is added to "Size and flat type".
 
-Streets and towns are stored too, at five sizes, with a new entry wherever a shorter block drops out as the floor rises. Each town is its own file, so a visitor downloads only the one they pick.
+Streets and towns are stored too, for each group of leases and at five sizes, with a new entry wherever a shorter block drops out as the floor rises. Each town is its own file, so a visitor downloads only the one they pick.
 Past sales load separately, after the price.
 
 The outlook and the profit calculator run in the visitor's browser, so their sums exist twice: in Python and in
 `site/sums.js`. `tests/test_site.py` runs the JavaScript and compares it with Python, so the two cannot drift apart unnoticed.
 The rules and rates come from Python, so they are only written once.
 
-Rebuild it after every retrain: `python build_site.py` takes about 20 minutes, nearly all of it on the reasons.
+Rebuild it after every retrain: `python build_site.py` takes about 30 minutes, mostly on the reasons.
 
 ## Pasting a listing
 

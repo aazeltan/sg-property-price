@@ -62,12 +62,12 @@ notebook**: clean code, tests, a deployed app, automated retraining.
   and writes the questions. Keep maths and lookups out of the prompt. `evals/listings.jsonl`: 52 made-up listings
   around real blocks. Change the prompt on `dev` only, score `test` once. Patterns: 37% of test listings ready to price.
 - **Street and town prices: done** (`find_all`, `range_across`). Average error 5.2% for a street, 9.1% for a town; ranges held 74%
-  and 73%. The owner prefers simple dropdowns first: listings live in their own tab, not above the form.
+  and 73%. `lease_from` narrows a place to blocks with e.g. 70 to 79 years left (error 3.9% and 5.4%). The owner prefers simple dropdowns first: listings live in their own tab, not above the form.
 - **Profit calculator: done** (`profit.py`). The owner wants sliders with the final price on top. Sale price needed after 5 to 30 years to get money back and to beat savings. Rules and
   rates were checked 26 Dec 2026 (sources in `docs/how-it-works.md`): recheck them and update `CHECKED` when they change. CPF and HDB rates are
-  set every quarter. Official sites (iras, hdb, cpf, mas) are blocked here, but a web search limited to those sites works.
+  set every quarter. `bought` prices a past purchase with the rules of its year (tables by year in `profit.py`, as of 1 July): add a row when a rule changes. Official sites (iras, hdb, cpf, mas) are blocked here, but a web search limited to those sites works.
 - **Instant website: built, for Vercel** (`site/`, `vercel.json`, `.vercelignore`). The owner wants portfolio visitors never to meet a sleeping
-  app. Every price is stored in advance by `build_site.py` (about 20 minutes; `--towns SERANGOON` for a quick try). Run it after every retrain
+  app. Every price is stored in advance by `build_site.py` (about 30 minutes; `--towns SERANGOON` for a quick try). Run it after every retrain
   and whenever a price, outlook, scenario or calculator number changes in Python. The sums in `site/sums.js` repeat `profit.py`, `outlook.py` and `service.py`:
   change both, `tests/test_site.py` compares them. Page wording is also repeated in `site/app.js` and `streamlit_app.py`.
   Listings stay on Streamlit. `site/data` adds a few MB to git per rebuild.

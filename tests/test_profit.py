@@ -1,7 +1,7 @@
 import pytest
 from pydantic import ValidationError
 
-from sgprice.profit import BUYERS, GRID_RATES, LOANS, Plan, by_year_and_rate, if_sold_for, instalment, outlook_at, repay, stamp_duty, target
+from sgprice.profit import BUYERS, GRID_RATES, GST, LOANS, Plan, by_year_and_rate, if_sold_for, instalment, outlook_at, repay, rule, so_far, stamp_duty, target
 
 CITIZEN, PR, SECOND = BUYERS
 FREE = {"loan": "No loan", "buying_agent": 0, "selling_agent": 0, "buying_fees": 0, "selling_fees": 0}
@@ -14,7 +14,49 @@ def test_stamp_duty_bands(price, duty):
 
 
 def test_extra_stamp_duty_depends_on_the_buyer():
-    assert [stamp_duty(600_000, BUYERS[b])[1] for b in (CITIZEN, PR, SECOND)] == [0, 30_000, 120_000]
+    assert [stamp_duty(600_000, rule(BUYERS[b]))[1] for b in (CITIZEN, PR, SECOND)] == [0, 30_000, 120_000]
+
+
+def test_a_past_purchase_uses_the_rules_of_its_year():
+    assert [stamp_duty(1_200_000, year=y)[0] for y in (2010, 2017, 2018, 2022, 2023)] == [30_600, 30_600, 32_600, 32_600, 32_600]
+    assert [stamp_duty(2_000_000, year=y)[0] for y in (2017, 2022, 2023)] == [54_600, 64_600, 69_600]
+    assert [rule(BUYERS[SECOND], y) for y in (2012, 2013, 2018, 2019, 2021, 2022, 2023, None)] == [0, 0.07, 0.07, 0.12, 0.12, 0.17, 0.20, 0.20]
+    assert [rule(BUYERS[PR], y) for y in (2012, 2013)] == [0, 0.05]
+    assert [rule(GST, y) for y in (2002, 2003, 2006, 2007, 2023, 2026)] == [0.03, 0.04, 0.05, 0.07, 0.08, 0.09]
+
+
+def test_costs_so_far_for_a_flat_already_bought():
+    plan = Plan(price=400_000, bought=2016, held=10, years=12, buying_agent=0.01, renovation=30_000, monthly_costs=100)
+    s = so_far(plan)
+    paid, owed = repay(Plan(price=400_000, years=10))
+    assert s["loan_left"] == pytest.approx(owed) and s["loan_repaid"] == pytest.approx(300_000 - owed)
+    assert s["costs"] == {"Stamp duty": 6_600, "Your agent when buying": pytest.approx(4_280), "Legal and admin fees when buying": 1_800,
+                          "Renovation": 30_000, "Loan interest": pytest.approx(sum(paid) - 300_000 + owed), "Running costs": 12_000}
+    assert s["total"] == pytest.approx(sum(s["costs"].values()))
+    assert s["instalment_now"] == pytest.approx(paid[0])  # same rate, so the same instalment
+    # Selling today, the target covers the price, everything so far and the selling costs
+    today = target(plan.model_copy(update={"years": 10}))
+    assert today["money_back"] == pytest.approx(400_000 + s["total"] + today["costs"]["Your agent when selling"] + 500)
+    assert s["cpf_refund"] == pytest.approx(today["cpf_refund"])
+
+
+def test_a_new_rate_only_changes_the_years_ahead():
+    plan = Plan(price=400_000, bought=2016, held=10, years=15, rate_ahead=0.05)
+    assert so_far(plan)["costs"] == so_far(plan.model_copy(update={"rate_ahead": 0.01}))["costs"]
+    paid, _ = repay(plan)
+    assert paid[119] < paid[120] and len(paid) == 180
+    rows = by_year_and_rate(plan)
+    assert sorted({r["years"] for r in rows}) == [10, 11, 12, 13, 15, 17, 20, 25]
+    now = [r["sale"] for r in rows if r["years"] == 10]
+    assert max(now) - min(now) < 0.01  # selling today, future rates cannot matter
+
+
+def test_past_purchase_limits():
+    assert Plan(price=400_000, bought=2015, held=3, years=5, loan_share=0.9).loan_share == 0.9
+    assert Plan(price=400_000, bought=2100).held == 0
+    for bad in ({"loan_share": 0.9}, {"bought": 2016, "held": 10, "years": 8}, {"bought": 1995}):
+        with pytest.raises(ValidationError):
+            Plan(price=400_000, **bad)
 
 
 def test_instalment_matches_the_textbook_formula():

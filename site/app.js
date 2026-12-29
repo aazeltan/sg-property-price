@@ -1,9 +1,10 @@
 // The page: forms, tables and charts. All sums live in sums.js, all numbers in data/.
-import { byYearAndRate, ifSoldFor, outlookAt, search, target, valueOf, yearly } from './sums.js';
+import { byYearAndRate, ifSoldFor, outlookAt, search, soFar, target, valueOf, yearly } from './sums.js';
 
 const $ = (id) => document.getElementById(id);
 const START = { name: '684B CHOA CHU KANG CRESCENT', type: '4 ROOM' }; // shown first, so the page is never empty
-const PLACE_ERROR = { street: 5, town: 9 }; // average error in %, on 300 sales from Oct to Dec 2025
+const PLACE_ERROR = { street: 5, town: 9 };
+const PLACE_ERROR_LEASE_KNOWN = { street: 4, town: 5 }; // average errors in %, on 300 sales from Oct to Dec 2025
 const SALES_SHOWN = 300;
 
 /** Make an element. Text always goes in as text, never as HTML. */
@@ -15,7 +16,7 @@ function el(tag, attrs = {}, ...children) {
     else if (value === true) node.setAttribute(key, '');
     else if (value !== false && value != null) node.setAttribute(key, value);
   }
-  node.append(...children.flat().filter((c) => c != null));
+  node.append(...children.flat(2).filter((c) => c != null));
   return node;
 }
 const b = (text) => el('strong', {}, text);
@@ -23,6 +24,7 @@ const b = (text) => el('strong', {}, text);
 /** Nearest thousand: more digits would suggest precision we do not have. */
 const money = (x) => (x < 0 ? '−' : '') + (Math.abs(x) >= 999500 ? `$${(Math.abs(x) / 1e6).toFixed(2)}m` : `$${Math.round(Math.abs(x) / 1000)}k`);
 const signed = (x) => (x >= 0 ? '+' : '') + money(x);
+const plural = (years) => `${years} year${years === 1 ? '' : 's'}`;
 const exact = (x) => (x < 0 ? '−$' : '$') + Math.round(Math.abs(x)).toLocaleString('en');
 const percent = (x, digits = 0) => `${x < 0 ? '−' : '+'}${Math.abs(100 * x).toFixed(digits)}%`;
 const title = (text) => text.toLowerCase().replace(/(^|[\s(/])([a-z])/g, (_, a, c) => a + c.toUpperCase()).replace(/\b\d+[a-z]\b/g, (x) => x.toUpperCase());
@@ -159,7 +161,7 @@ function finder(label, change, hint) {
 
 /** Search box, flat type, floor and size. Calls change(flat), or change(null) when there is none. */
 function flatForm(label, change, hint = null) {
-  const extra = el('div', { class: 'grid' });
+  const extra = el('div', { class: 'grid flat' });
   const status = el('div', { 'aria-live': 'polite' });
   let current = 0; // ignore answers that arrive after another choice
   let last = null;
@@ -189,11 +191,12 @@ function flatForm(label, change, hint = null) {
     const names = Object.keys(types).sort();
     setType(wanted.type in types ? wanted.type : '4 ROOM' in types ? '4 ROOM' : names[0], wanted);
 
-    function setType(type, { floor, area } = {}) {
-      const record = types[type];
+    function setType(type, { floor, area, lease = '' } = {}) {
+      const groups = types[type].by_lease; // streets and towns whose blocks differ in age
+      const record = groups?.[lease] ?? types[type];
       const top = record.floors;
       const [small, large] = [record.sizes[0], record.sizes[record.sizes.length - 1]];
-      const flat = { place, type, record, floor: floor ?? Math.max(1, Math.floor(top / 2)), area: area ?? record.usual, notes: record.notes.map((n) => file.notes[n]) };
+      const flat = { place, type, record, file, lease: record === types[type] ? '' : lease, floor: Math.min(top, floor ?? Math.max(1, Math.floor(top / 2))), area: area ?? record.usual, notes: record.notes.map((n) => file.notes[n]) };
       const sqm = (x) => `${Math.round(x)} sqm`;
       const update = () => {
         last = flat;
@@ -201,8 +204,10 @@ function flatForm(label, change, hint = null) {
       };
       extra.replaceChildren(
         select('Flat type', names, type, (t) => setType(t), sentence),
+        groups ? select('Years of lease left', ['', ...Object.keys(groups)], flat.lease, (x) => setType(type, { floor: flat.floor, lease: x }), leaseName)
+          : el('p', { class: 'lab' }, 'Years of lease left', el('br'), place.kind === 'block' ? [b(String(Math.round(record.lease))), ' (fixed for this block)'] : b(leaseName(leaseGroup(record.bands[0].lease)))),
         top > 1 ? slider(`Floor (1 to ${top})`, { min: 1, max: top, value: flat.floor }, (x) => { flat.floor = x; update(); }) : el('p', { class: 'lab' }, 'Floor 1'),
-        large - small >= 1 ? slider(`Size (sold here: ${Math.round(small)} to ${Math.round(large)} sqm)`, { min: small, max: large, value: flat.area, show: sqm }, (x) => { flat.area = x; update(); })
+        large - small >= 1 ? slider(`Size (${Math.round(small)} to ${Math.round(large)} sqm)`, { min: small, max: large, value: flat.area, show: sqm }, (x) => { flat.area = x; update(); })
           : el('p', { class: 'lab' }, 'Size', el('br'), b(sqm(flat.area))),
       );
       update();
@@ -211,6 +216,9 @@ function flatForm(label, change, hint = null) {
   }
   return { node: el('div', {}, search_.node, extra, status), choose, latest: () => last };
 }
+
+const leaseGroup = (years) => String(Math.floor(years / 10) * 10);
+const leaseName = (group) => (group === '' ? 'Any' : `${group} to ${+group + 9}`);
 
 // ---------- charts ----------
 /** Draw into a box now and whenever its width changes. */
@@ -319,21 +327,22 @@ function reasonBars(reasons) {
 /** The two target prices for every selling year, over the flat's outlook if one was chosen. */
 function targetChart(plan, value) {
   const rules = common.profit;
-  const last = Math.max(15, plan.years);
-  const rows = Array.from({ length: last - rules.min_years + 1 }, (_, i) => {
-    const years = rules.min_years + i;
-    const t = target({ ...plan, years }, rules);
+  const first = Math.max(0, rules.min_years - plan.held); // all years here count from now
+  const last = Math.max(first + 10, plan.years - plan.held);
+  const rows = Array.from({ length: last - first + 1 }, (_, i) => {
+    const years = first + i;
+    const t = target({ ...plan, years: plan.held + years }, rules);
     return { years, back: t.money_back, beat: t.beat_savings, ahead: value && outlookAt(value, years) };
   });
   const fan = rows.filter((r) => r.ahead);
   return chart('Sale price needed for each selling year, to get your money back and to beat savings.', 320, (svg, width, height, tip) => {
-    const every = Math.ceil((last - rules.min_years) / (width < 560 ? 6 : 12));
-    const { x, y, box } = frame(svg, width, height, [rules.min_years, last], rows.flatMap((r) => [r.back, r.beat, ...(r.ahead ? [r.ahead.low, r.ahead.high] : [])]),
+    const every = Math.ceil((last - first) / (width < 560 ? 6 : 12));
+    const { x, y, box } = frame(svg, width, height, [first, last], rows.flatMap((r) => [r.back, r.beat, ...(r.ahead ? [r.ahead.low, r.ahead.high] : [])]),
       rows.filter((_, i) => i % every === 0).map((r) => [r.years, r.years]), 98);
     if (fan.length) svg.append(el('path', { d: `${path([...fan.map((r) => [x(r.years), y(r.ahead.high)]), ...fan.toReversed().map((r) => [x(r.years), y(r.ahead.low)])])}Z`, fill: 'var(--soft)', opacity: 0.2 }));
     const hair = el('line', { y1: box.top, y2: box.bottom, stroke: 'var(--edge)', visibility: 'hidden' });
     svg.append(hair, line(rows.map((r) => [x(r.years), y(r.back)])), line(rows.map((r) => [x(r.years), y(r.beat)]), true));
-    const now = rows.find((r) => r.years === plan.years);
+    const now = rows.find((r) => r.years === plan.years - plan.held);
     svg.append(dot(x(now.years), y(now.back)), dot(x(now.years), y(now.beat)));
     const end = rows[rows.length - 1];
     endLabels(svg, x(end.years), [[y(end.back), 'Money back'], [y(end.beat), 'Beat savings']]);
@@ -343,7 +352,7 @@ function targetChart(plan, value) {
       hair.setAttribute('x1', x(r.years));
       hair.setAttribute('x2', x(r.years));
       hair.setAttribute('visibility', 'visible');
-      tip(x(r.years), y(r.beat), b(`After ${r.years} years`), `Money back ${money(r.back)}`, `Beat savings ${money(r.beat)}`,
+      tip(x(r.years), y(r.beat), b(r.years ? `In ${plural(r.years)}` : 'Now'), `Money back ${money(r.back)}`, `Beat savings ${money(r.beat)}`,
         ...(r.ahead ? [`Likely ${money(r.ahead.low)} to ${money(r.ahead.high)}`] : []));
     });
     svg.addEventListener('pointerleave', () => { tip(); hair.setAttribute('visibility', 'hidden'); });
@@ -356,7 +365,8 @@ async function pastSales(flat) {
   const all = await load(`${flat.place.town}-sales`);
   const road = flat.place.name.replace(/ \(.*/, '');
   const inside = { block: (a) => a === flat.place.name, street: (a) => a.slice(a.indexOf(' ') + 1) === road, town: () => true }[flat.place.kind];
-  const found = Object.entries(all).filter(([a]) => inside(a))
+  const sameLease = (a) => flat.lease === '' || leaseGroup(flat.file.flats[a]?.[flat.type]?.lease) === flat.lease;
+  const found = Object.entries(all).filter(([a]) => inside(a) && sameLease(a))
     .flatMap(([address, types]) => (types[flat.type] ?? []).map(([month, floor, area, price]) => ({ address, month, floor, area, price })));
   return found.sort((p, q) => q.month - p.month);
 }
@@ -368,8 +378,9 @@ function showPrice(flat) {
   const likely = ['Likely between ', b(money(p.low)), ' and ', b(money(p.high)), ` at ${common.month} prices. `];
   const about = place.kind === 'block'
     ? `${Math.round(v.lease)} years of lease left, ${flat.record.km.toFixed(1)} km from ${title(flat.record.mrt)} MRT.`
-    : `This is the median of the ${v.blocks > 1 ? `${v.blocks} blocks` : '1 block'} here with this flat type and floor. Leases left run from ${v.leases[0]} to ${v.leases[1]} years. `
-      + `Estimates like this were off by about ${PLACE_ERROR[place.kind]}% on average in tests, against 3 to 4% for an exact block.`;
+    : `This is the median of the ${v.blocks > 1 ? `${v.blocks} blocks` : '1 block'} here with this flat type and floor. ${v.leases[0] === v.leases[1] ? `They have about ${v.leases[0]} years of lease left` : `Leases left run from ${v.leases[0]} to ${v.leases[1]} years`}. `
+      + `Estimates like this were off by about ${(flat.lease === '' ? PLACE_ERROR : PLACE_ERROR_LEASE_KNOWN)[place.kind]}% on average in tests, against 3 to 4% for an exact block.`
+      + (flat.lease === '' && flat.record.by_lease ? ' Choosing the years of lease left makes it more accurate.' : '');
   const last = v.outlook[v.outlook.length - 1];
   const past = el('div', {}, timeline(v, []));
   const list = el('div');
@@ -430,7 +441,7 @@ let calculatorForm;
 function calculator(root) {
   const rules = common.profit;
   const plan = {
-    price: 600000, years: 10, loan: 'HDB loan', loan_share: rules.max_loan, loan_years: 25, buyer: Object.keys(rules.buyers)[0], buying_agent: 0.01, selling_agent: 0.02,
+    price: 600000, years: 10, bought: null, held: 0, loan: 'HDB loan', loan_share: rules.max_loan, loan_years: 25, buyer: Object.keys(rules.buyers)[0], buying_agent: 0.01, selling_agent: 0.02,
     renovation: 0, monthly_costs: 0, monthly_rent_saved: 0, savings_rate: rules.cpf_rate, profit: 0, cpf_share: 1,
   };
   let value = null;
@@ -438,44 +449,87 @@ function calculator(root) {
   const [estimate, answer, main, more, result] = [el('div'), el('div', { class: 'answer stay', 'aria-live': 'polite' }), el('div', { class: 'grid' }), el('div', { class: 'grid four' }), el('div')];
   const useLoan = (loan) => {
     const { first_rate, later_rate, buying_fees, selling_fees } = rules.loans[loan];
-    // One slider for the whole loan, so both rates start from the later one
-    Object.assign(plan, { loan, first_rate: later_rate, later_rate, buying_fees, selling_fees, loan_share: loan === 'No loan' ? 0 : rules.max_loan, loan_years: 25 });
-    return first_rate;
+    // One slider for the whole loan, so both rates start from the later one. For a past purchase, one for so far and one for now on
+    const past = plan.bought ? first_rate : later_rate;
+    Object.assign(plan, { loan, first_rate: past, later_rate: past, rate_ahead: later_rate, buying_fees, selling_fees, loan_share: loan === 'No loan' ? 0 : rules.max_loan, loan_years: 25 });
   };
   useLoan(plan.loan);
   const set = (key, scale = 1) => (x) => { plan[key] = x / scale; draw(); };
 
+  const NOT_YET = 'Not yet';
+  const slideHint = el('span', {}, ' Slide the price if yours is different.');
+  const thisYear = new Date().getFullYear();
+  let priceSet = false;
+  const soonest = () => Math.max(0, rules.min_years - plan.held);
+  function setBought(answer_) {
+    plan.bought = answer_ === NOT_YET ? null : +answer_;
+    plan.held = plan.bought ? thisYear - plan.bought : 0;
+    plan.years = plan.bought ? plan.held + soonest() : 10;
+    useLoan(plan.loan);
+    slideHint.hidden = Boolean(plan.bought);
+    form();
+    draw();
+  }
+
   function form() {
     const none = plan.loan === 'No loan';
+    const past = Boolean(plan.bought);
+    const rate = (label, value_, change) => slider(label, { min: 0, max: 6, step: 0.1, value: +(value_ * 100).toFixed(1), show: (x) => `${x.toFixed(1)}%`, disabled: none }, (x) => { change(x / 100); draw(); });
     const pct = (x) => `${x}%`;
-    main.replaceChildren(
-      slider('Price you buy for', { min: 100000, max: 2000000, step: 5000, value: plan.price, show: exact }, set('price')),
-      slider('Years until you sell', { min: rules.min_years, max: 30, value: plan.years }, set('years')),
-      slider('Loan interest rate', { min: 0, max: 6, step: 0.1, value: +(plan.later_rate * 100).toFixed(1), show: (x) => `${x.toFixed(1)}%`, disabled: none }, (x) => { plan.first_rate = plan.later_rate = x / 100; draw(); }),
-      slider('Loan, share of the price', { min: 0, max: rules.max_loan * 100, step: 5, value: Math.round(plan.loan_share * 100), show: pct, disabled: none }, set('loan_share', 100)),
+    main.replaceChildren(...[
+      select('When did you buy it?', [NOT_YET, ...Array.from({ length: thisYear - rules.first_year + 1 }, (_, i) => String(thisYear - i))], String(plan.bought ?? NOT_YET), setBought),
+      slider(past ? 'Price you paid' : 'Price you buy for', { min: 50000, max: 2000000, step: 5000, value: plan.price, show: exact }, (x) => { plan.price = x; priceSet = true; draw(); }),
+      slider(past ? 'Years from now until you sell' : 'Years until you sell', { min: soonest(), max: 30, value: plan.years - plan.held }, (x) => { plan.years = plan.held + x; draw(); }),
+      past ? rate('Average loan rate so far', plan.later_rate, (x) => { plan.first_rate = plan.later_rate = x; })
+        : rate('Loan interest rate', plan.later_rate, (x) => { plan.first_rate = plan.later_rate = plan.rate_ahead = x; }),
+      past ? rate('Loan rate from now on', plan.rate_ahead, (x) => { plan.rate_ahead = x; }) : null,
+      slider('Loan, share of the price', { min: 0, max: Math.round(100 * (past ? rules.max_loan_before : rules.max_loan)), step: 5, value: Math.round(plan.loan_share * 100), show: pct, disabled: none }, set('loan_share', 100)),
       slider('Renovation', { min: 0, max: 200000, step: 5000, value: plan.renovation, show: exact }, set('renovation')),
       slider('Profit you want', { min: 0, max: 500000, step: 10000, value: plan.profit, show: exact }, set('profit')),
       slider('Rent you save a month', { min: 0, max: 6000, step: 100, value: plan.monthly_rent_saved, show: exact }, set('monthly_rent_saved')),
       select('How you pay', Object.keys(rules.loans), plan.loan, (loan) => { useLoan(loan); form(); draw(); }),
       select('Who is buying', Object.keys(rules.buyers), plan.buyer, (x) => { plan.buyer = x; draw(); }),
-    );
+    ].filter(Boolean));
     more.replaceChildren(
       number('Your agent when buying (%)', 100 * plan.buying_agent, 5, set('buying_agent', 100)),
       number('Your agent when selling (%)', 100 * plan.selling_agent, 5, set('selling_agent', 100)),
       number('Legal and admin, buying ($)', plan.buying_fees, 100000, set('buying_fees')),
       number('Legal and admin, selling ($)', plan.selling_fees, 100000, set('selling_fees')),
-      select('Loan length (years)', Array.from({ length: plan.loan === 'Bank loan' ? 26 : 21 }, (_, i) => String(i + 5)), String(plan.loan_years), (x) => { plan.loan_years = +x; draw(); }),
+      select('Loan length (years)', Array.from({ length: plan.loan === 'Bank loan' || past ? 26 : 21 }, (_, i) => String(i + 5)), String(plan.loan_years), (x) => { plan.loan_years = +x; draw(); }),
       number('Running costs a month ($)', plan.monthly_costs, 20000, set('monthly_costs')),
       number('Savings would earn (%)', 100 * plan.savings_rate, 15, set('savings_rate', 100)),
       number('Paid from CPF (%)', 100 * plan.cpf_share, 100, set('cpf_share', 100)),
     );
   }
 
+  /** 'after 10 years', or for a flat already bought 'if you sell in 2 years, 12 years after buying'. */
+  function when() {
+    if (!plan.bought) return `after ${plural(plan.years)}`;
+    const ahead = plan.years - plan.held;
+    return `if you sell ${ahead ? `in ${plural(ahead)}` : 'now'}, ${plural(plan.years)} after buying`;
+  }
+
+  /** What a past purchase has cost up to today. */
+  function costsSoFar() {
+    const s = soFar(plan, rules);
+    const today = value && plan.held >= rules.min_years && ifSoldFor({ ...plan, years: plan.held }, value.price.price, rules);
+    return [
+      !priceSet && el('p', { class: 'note' }, b('Check the price. '), `It is still at our starting figure of ${exact(plan.price)}. Slide it to what you paid in ${plan.bought}.`),
+      el('h3', {}, 'Your costs so far'),
+      el('p', {}, `Estimated from ${plan.bought} to ${thisYear}, on top of the ${exact(plan.price)} price.`),
+      table(null, [...Object.entries(s.costs).map(([k, x]) => [k, exact(x)]), ['Total so far', exact(s.total)]], [...Array(Object.keys(s.costs).length), 'total']),
+      plan.loan_share ? el('p', {}, b('Your loan: '), `about ${money(s.loan_repaid)} repaid and ${money(s.loan_left)} still owed`, s.instalment_now ? `, at ${exact(s.instalment_now)} a month from now on.` : '.') : null,
+      s.cpf_refund ? el('p', {}, b('CPF to put back when you sell: '), `about ${money(s.cpf_refund)}, including the 2.5% interest it would have earned. It is still your money.`) : null,
+      today && el('p', {}, b(`If you sold today at the estimated ${money(value.price.price)}: `), `${today.profit >= 0 ? 'a profit' : 'a loss'} of ${money(Math.abs(today.profit))} after all costs, or ${signed(today.against_savings)} compared with savings.`),
+      el('p', { class: 'soft' }, `Uses the stamp duty and GST rules of ${plan.bought}, as they stood in July. Fees and interest are estimates: enter your own under “Fees and other details”.`),
+    ];
+  }
+
   let waiting = 0;
   function draw() {
     const t = target(plan, rules);
     answer.replaceChildren(el('h2', {}, `Sell for ${money(t.money_back)}`),
-      el('p', {}, `to ${plan.profit ? `make ${money(plan.profit)}` : 'get your money back'} after ${plan.years} years. That is `, b(percent(t.money_back / plan.price - 1)),
+      el('p', {}, `to ${plan.profit ? `make ${money(plan.profit)}` : 'get your money back'} ${when()}. That is `, b(percent(t.money_back / plan.price - 1)),
         ` from the price you paid, or ${percent(yearly(t.money_back, plan), 1)} a year.`),
       el('p', {}, `To also beat ${(100 * plan.savings_rate).toFixed(1)}% a year in savings, sell for `, b(money(t.beat_savings)), '.'));
     cancelAnimationFrame(waiting); // the rest is heavier, so draw it once per frame while a slider moves
@@ -487,19 +541,20 @@ function calculator(root) {
     const goals = { 'Get your money back': 'money_back', 'Beat savings': 'beat_savings' };
     const drawGrid = () => {
       const rows = byYearAndRate(plan, goal, rules);
-      grid.replaceChildren(table(['Years', ...rows[0].sales.map((s) => (!plan.loan_share ? 'Sell for' : s.rate === null ? 'Your rate' : `${(100 * s.rate).toFixed(1)}%`))],
-        rows.map((r) => [String(r.years), ...r.sales.map((s) => [money(s.sale), el('small', {}, percent(s.rise))])]), rows.map((r) => (r.years === plan.years ? 'on' : null))));
+      grid.replaceChildren(table([plan.bought ? 'Years from now' : 'Years', ...rows[0].sales.map((s) => (!plan.loan_share ? 'Sell for' : s.rate === null ? 'Your rate' : `${(100 * s.rate).toFixed(1)}%`))],
+        rows.map((r) => [r.years === plan.held ? 'Now' : String(r.years - plan.held), ...r.sales.map((s) => [money(s.sale), el('small', {}, percent(s.rise))])]), rows.map((r) => (r.years === plan.years ? 'on' : null))));
     };
     drawGrid();
     const sold = ifSoldFor(plan, t.money_back, rules);
-    const ahead = value && outlookAt(value, plan.years);
+    const ahead = value && outlookAt(value, plan.years - plan.held);
     const cases = ahead && ['low', 'mid', 'high'].map((k) => ifSoldFor(plan, ahead[k], rules));
     return [
+      ...(plan.bought ? costsSoFar() : []),
       !plan.monthly_rent_saved && el('p', { class: 'soft' }, 'Rent is not counted. If you would be renting otherwise, move the rent slider: it can lower the price a lot.'),
       el('h3', {}, plan.loan_share ? 'What to sell for, by year and interest rate' : 'What to sell for, by year'),
       segments(Object.keys(goals), Object.keys(goals).find((g) => goals[g] === goal), (g) => { goal = goals[g]; drawGrid(); }),
       grid,
-      el('p', { class: 'soft' }, `Below each price: the change from what you paid.${plan.loan_share ? ` Your rate is ${(100 * plan.first_rate).toFixed(1)}%.` : ''}`),
+      el('p', { class: 'soft' }, `Below each price: the change from what you paid.${plan.loan_share ? ` Your rate${plan.bought ? ' from now on' : ''} is ${(100 * plan.rate_ahead).toFixed(1)}%.` : ''}`),
       ...(cases ? [
         el('h3', {}, 'Is that likely for this flat?'),
         table(['', 'Weak', 'Middle', 'Strong'], [['Sells for', ...cases.map((s) => money(s.sale))], ['Profit after all costs', ...cases.map((s) => signed(s.profit))],
@@ -508,11 +563,11 @@ function calculator(root) {
       ] : value ? [el('p', { class: 'note' }, 'The outlook stops at 10 years, so there is nothing to compare this with. Try 10 years or fewer.')] : []),
       el('h3', {}, 'If you wait longer'),
       targetChart(plan, value),
-      el('p', { class: 'soft' }, `Years until you sell.${value ? " Grey: the flat's likely range from the outlook, up to 10 years." : ''}`),
+      el('p', { class: 'soft' }, `Years ${plan.bought ? 'from now ' : ''}until you sell.${value ? " Grey: the flat's likely range from the outlook, up to 10 years." : ''}`),
       el('h3', {}, 'Where the money goes'),
       table(null, [['Price you paid', exact(plan.price)], ...Object.entries(t.costs).map(([k, x]) => [k, exact(x)]), ...(plan.profit ? [['Profit you want', exact(plan.profit)]] : []),
         [plan.profit ? 'Sale price to make that profit' : 'Sale price to get your money back', exact(t.money_back)]], [...Array(Object.keys(t.costs).length + 1 + (plan.profit ? 1 : 0)), 'total']),
-      plan.loan_share ? el('p', {}, b('Monthly instalment: '), `${exact(t.first_instalment)}.`) : null,
+      plan.loan_share && !plan.bought ? el('p', {}, b('Monthly instalment: '), `${exact(t.first_instalment)}.`) : null,
       el('p', {}, b(`On the day you sell for ${money(t.money_back)}: `), `${money(sold.loan_left)} repays the loan, ${money(sold.to_cpf)} goes back to your CPF account and `
         + `${sold.cash >= 0 ? `${money(sold.cash)} is left in cash` : `you top up ${money(-sold.cash)} in cash for the selling costs`}. The CPF part is still your money.`),
       assumptions,
@@ -534,10 +589,10 @@ function calculator(root) {
     value = flat?.value ?? null;
     estimate.replaceChildren();
     if (flat) {
-      const price = Math.min(2000000, Math.max(100000, 5000 * Math.round(value.price.price / 5000)));
-      if (price !== shown) plan.price = price; // a new estimate fills in the price
+      const price = Math.min(2000000, Math.max(50000, 5000 * Math.round(value.price.price / 5000)));
+      if (price !== shown && !plan.bought) [plan.price, priceSet] = [price, false]; // a new estimate fills in the price, unless it was bought long ago
       shown = price;
-      estimate.replaceChildren(el('p', { class: 'soft' }, `Estimated at ${money(value.price.price)} today. Slide the price if yours is different.`), ...flat.notes.map((n) => el('p', { class: 'note' }, n)));
+      estimate.replaceChildren(el('p', { class: 'soft' }, `Estimated at ${money(value.price.price)} today.`, slideHint), ...flat.notes.map((n) => el('p', { class: 'note' }, n)));
     } else shown = null;
     form();
     draw();

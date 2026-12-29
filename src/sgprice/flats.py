@@ -18,6 +18,7 @@ from sgprice.geocode import normalise_road
 PLACE = ["town", "lat", "lon", "dist_cbd_km", "dist_mrt_km", "nearest_mrt"]
 SIMILAR_AGE = 8  # years
 KEYS = ["block", "road", "flat_type"]
+LEASE_STEP = 10  # streets and towns can be narrowed to blocks with, say, 70 to 79 years left
 ANY_BLOCK, WHOLE_TOWN = " (ANY BLOCK)", " (WHOLE TOWN)"
 
 
@@ -76,26 +77,45 @@ class FlatFinder:
             rows = self.known[self.known["road"] == normalise_road(name.removesuffix(ANY_BLOCK))]
         if rows.empty:
             raise UnknownFlat(f"There are no past sales in {place}")
-        return rows.join(self.buildings["max_floor"], on=["block", "road"])
+        rows = rows.join(self.buildings["max_floor"], on=["block", "road"])
+        return rows.assign(lease_from=(self._lease_left(rows) // LEASE_STEP * LEASE_STEP).astype(int))
 
-    def blocks_in(self, place: str) -> set[str]:
+    def _lease_left(self, flats: pd.DataFrame) -> pd.Series:
+        years_used = self.now.year + (self.now.month - 1) / 12 - flats["lease_commence_date"]
+        return (HDB_LEASE_YEARS - years_used).clip(upper=HDB_LEASE_YEARS)
+
+    def blocks_in(self, place: str, lease_from: int | None = None) -> set[str]:
         rows = self._in_place(place)
+        rows = rows if lease_from is None else rows[rows["lease_from"] == lease_from]
         return set(rows["block"] + " " + rows["road"])
 
     def _place_options(self, place: str) -> dict:
         rows = self._in_place(place)
-        found = {t: {"median_area": float(g["median_area"].median()), "min_area": float(g["min_area"].min()),
-                     "max_area": float(g["max_area"].max())} for t, g in rows.groupby("flat_type")}
+
+        def sizes(same: pd.DataFrame) -> dict:
+            return {"median_area": float(same["median_area"].median()), "min_area": float(same["min_area"].min()),
+                    "max_area": float(same["max_area"].max()), "max_floor": int(same["max_floor"].max())}
+
+        # `leases`: the same facts for each lease group, by its lowest number of years left
+        found = {t: sizes(g) | {"leases": {int(years): sizes(same) for years, same in g.groupby("lease_from")}}
+                 for t, g in rows.groupby("flat_type")}
         return {"max_floor": int(rows["max_floor"].max()), "middle_floor": max(1, int(rows["max_floor"].median()) // 2),
                 "flat_types": found}
 
-    def find_all(self, place: str, flat_type: str, floor: int, area: float | None = None) -> pd.DataFrame:
-        """The same flat in every block of a street or town that has this type and floor."""
+    def find_all(self, place: str, flat_type: str, floor: int, area: float | None = None, lease_from: int | None = None) -> pd.DataFrame:
+        """The same flat in every block of a street or town that has this type and floor.
+
+        `lease_from` keeps only blocks with that many years of lease left, or up to 9 more.
+        """
         flat_type = flat_type.strip().upper()
         rows = self._in_place(place)
         rows = rows[rows["flat_type"] == flat_type]
         if rows.empty:
             raise UnknownFlat(f"There are no past {flat_type} sales in {place}")
+        if lease_from is not None:
+            rows = rows[rows["lease_from"] == lease_from]
+            if rows.empty:
+                raise UnknownFlat(f"No {flat_type} block in {place} has {lease_from} to {lease_from + LEASE_STEP - 1} years of lease left")
         if area is not None and area <= 0:
             raise UnknownFlat("Area must be above 0")
         tall = rows[rows["max_floor"] >= floor]
@@ -104,11 +124,10 @@ class FlatFinder:
         return self._complete(tall.assign(floor_area_sqm=float(area or rows["median_area"].median()), borrowed_from=None), floor)
 
     def _complete(self, flats: pd.DataFrame, floor: int) -> pd.DataFrame:
-        years_used = self.now.year + (self.now.month - 1) / 12 - flats["lease_commence_date"]
         return flats.assign(
             # HDB publishes floors in bands of 3 (10 TO 12), so use the middle of the band
             storey_mid=math.ceil(floor / 3) * 3 - 1.0,
-            remaining_lease_yrs=(HDB_LEASE_YEARS - years_used).clip(upper=HDB_LEASE_YEARS),
+            remaining_lease_yrs=self._lease_left(flats),
         ).reset_index(drop=True)
 
     def options(self, address: str) -> dict:

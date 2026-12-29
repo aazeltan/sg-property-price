@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from sgprice.flats import FlatFinder
-from sgprice.profit import Plan, by_year_and_rate, if_sold_for, outlook_at, target
+from sgprice.profit import Plan, by_year_and_rate, if_sold_for, outlook_at, so_far, target
 from sgprice.site import build, common, places, slug
 
 SITE = Path(__file__).parents[1] / "site"
@@ -108,11 +108,26 @@ def test_a_street_drops_blocks_that_are_not_tall_enough(sales, buildings, servic
         assert p["price"] == {k: pytest.approx(v, abs=100) for k, v in a["price"].items()}
 
 
+@needs_node
+def test_lease_choice_matches_the_app(service, data, tmp_path):
+    place = f"{ROAD} (ANY BLOCK)"
+    groups = files_of(data)[place]["4 ROOM"]["by_lease"]
+    assert [int(k) for k in groups] == list(service.finder.options(place)["flat_types"]["4 ROOM"]["leases"])
+    page = run_js(tmp_path, "return Object.values(G.groups).map((r) => S.valueOf(r, 5, r.usual, G.common))", {"groups": groups, "common": data["index"]})
+    for lease, got in zip(groups, page, strict=True):
+        app = service.value(place, "4 ROOM", 5, lease_from=int(lease))
+        assert got["price"] == {k: pytest.approx(v, abs=100) for k, v in app["price"].items()}
+        assert (got["blocks"], got["leases"]) == (app["place"]["blocks"], app["place"]["lease_years_left"])
+
+
 PLANS = [
     Plan(price=600_000), Plan(price=1_234_567, years=5, loan="Bank loan", first_rate=0.02, later_rate=0.045, loan_years=30, cpf_share=0.5),
     Plan(price=450_000, years=30, loan="No loan", buyer="Citizen who already owns a home", renovation=50_000),
     Plan(price=800_000, years=17, loan_share=0.4, monthly_costs=90, monthly_rent_saved=2_500, profit=100_000, loan_years=10),
     Plan(price=100_000, years=30, monthly_rent_saved=6_000), Plan(price=700_000, first_rate=0, later_rate=0, buyer="Permanent residents: only home"),
+    Plan(price=420_000, bought=2016, held=10, years=10, loan_share=0.9, renovation=20_000, buyer="Citizen who already owns a home"),
+    Plan(price=1_500_000, bought=2021, held=5, years=9, loan="Bank loan", first_rate=0.012, later_rate=0.03, rate_ahead=0.02, monthly_costs=90),
+    Plan(price=300_000, bought=2001, held=25, years=28, loan_years=20), Plan(price=600_000, bought=2025, held=1, years=5, rate_ahead=0.04),
 ]
 
 
@@ -121,11 +136,14 @@ def test_calculator_matches_python(data, tmp_path):
     value = {"price": {"low": 5e5, "price": 6e5, "high": 7e5},
              "outlook": [{"years": 5, "low": 5e5, "mid": 7e5, "high": 9e5}, {"years": 10, "low": 6e5, "mid": 8e5, "high": 1.1e6}]}
     page = run_js(tmp_path, """return {
-        plans: G.plans.map((p) => ({ target: S.target(p, G.rules), sold: S.ifSoldFor(p, 777777, G.rules), grid: S.byYearAndRate(p, 'beat_savings', G.rules) })),
+        plans: G.plans.map((p) => ({ target: S.target(p, G.rules), so_far: S.soFar(p, G.rules), sold: S.ifSoldFor(p, 777777, G.rules), grid: S.byYearAndRate(p, 'beat_savings', G.rules) })),
         ahead: [5, 7, 10, 11].map((y) => S.outlookAt(G.value, y)) }""",
         {"plans": [p.model_dump() for p in PLANS], "rules": data["index"]["profit"], "value": value})
     for plan, got in zip(PLANS, page["plans"], strict=True):
         want = target(plan)
+        costs = so_far(plan)
+        assert got["so_far"].pop("costs") == {k: pytest.approx(v, abs=0.01) for k, v in costs.pop("costs").items()}
+        assert got["so_far"] == {k: pytest.approx(v, abs=0.01) for k, v in costs.items()}
         assert got["target"].pop("costs") == {k: pytest.approx(v, abs=0.01) for k, v in want["costs"].items()}
         assert got["target"] == {k: pytest.approx(want[k], abs=0.01) for k in got["target"]}
         assert got["sold"] == {k: pytest.approx(v, abs=0.01) for k, v in if_sold_for(plan, 777_777).items()}
@@ -151,4 +169,4 @@ def test_search_understands_shortcuts(tmp_path, data, typed, first):
 def test_site_data_is_valid_json_and_named_safely(data):
     assert slug("KALLANG/WHAMPOA") == "kallang-whampoa"
     assert not any(isinstance(v, float) and math.isnan(v) for v in data["index"]["outlook"]["spread"])
-    assert data["index"]["profit"]["duty"][-1][0] is None  # JSON has no infinity
+    assert data["index"]["profit"]["duty"]["2023"][-1][0] is None  # JSON has no infinity

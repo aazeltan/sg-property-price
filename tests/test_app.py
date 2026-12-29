@@ -1,3 +1,5 @@
+from datetime import date
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -257,3 +259,42 @@ def test_calculator_page(service, monkeypatch):
     assert said("to make") and next(m.value for m in page.markdown if "Sell for" in m.value) != before
     slide("Years until you sell", 20)
     assert not page.exception and any("stops at 10 years" in i.value for i in page.info)
+    pick = lambda label, to: next(b for b in page.selectbox if b.label == label).select(to).run()  # noqa: E731
+    pick("How you pay", "HDB loan")
+    assert not said("Your costs so far")
+    pick("When did you buy it?", date.today().year - 12)
+    assert not page.exception and said("Your costs so far") and said("if you sell now, 12 years after buying") and said("If you sold today")
+    slide("Years from now until you sell", 3)
+    assert not page.exception and said("if you sell in 3 years, 15 years after buying")
+    pick("When did you buy it?", date.today().year - 2)  # 3 years of the minimum stay are left
+    assert not page.exception and said("if you sell in 3 years, 5 years after buying") and not said("If you sold today")
+
+
+def test_lease_narrows_a_street_to_blocks_of_that_age(service, finder):
+    options = finder.options(STREET)["flat_types"]["4 ROOM"]
+    assert list(options["leases"]) == [50, 60, 70, 80]  # leases started in 1981 to 2009, and it is Dec 2024
+    everything = service.value(STREET, "4 ROOM", 5)["place"]
+    parts = {lease: service.value(STREET, "4 ROOM", 5, lease_from=lease) for lease in options["leases"]}
+    assert sum(v["place"]["blocks"] for v in parts.values()) == everything["blocks"]
+    for lease, v in parts.items():
+        assert lease <= v["flat"]["lease_years_left"] < lease + 10
+        assert {s["address"] for s in v["past_sales"]} <= finder.blocks_in(STREET, lease)
+    with pytest.raises(UnknownFlat, match="has 30 to 39 years"):
+        service.value(STREET, "4 ROOM", 5, lease_from=30)
+
+
+def test_page_offers_years_of_lease_left(service, monkeypatch):
+    import streamlit as st
+    from streamlit.testing.v1 import AppTest
+
+    st.cache_resource.clear()
+    st.cache_data.clear()
+    monkeypatch.setattr(PriceService, "load", staticmethod(lambda: service))
+    page = AppTest.from_file("../streamlit_app.py", default_timeout=30).run()
+    page.selectbox[0].select(STREET).run()
+    lease = next(b for b in page.selectbox if b.label == "Years of lease left")
+    lease.select(70).run()
+    assert not page.exception and any("Leases left run from 7" in m.value for m in page.markdown)
+    page.selectbox[0].select(f"3 {ROAD.upper().replace('NTH', 'NORTH').replace('AVE', 'AVENUE')}").run()
+    fixed = next(t for t in page.text_input if t.label == "Years of lease left")
+    assert not page.exception and fixed.disabled and fixed.value == "57"

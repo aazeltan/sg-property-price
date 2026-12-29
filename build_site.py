@@ -1,6 +1,6 @@
 """Work out every price in advance for the instant website in site/:
 
-    python build_site.py                    # everything, about 20 minutes
+    python build_site.py                    # everything, about 30 minutes
     python build_site.py --towns SERANGOON  # some towns only, to try things out
     python -m http.server -d site           # look at it on http://localhost:8000
 """

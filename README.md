@@ -23,8 +23,10 @@ Near-identical flats differ by about 3.4%, so even a perfect model would be off 
 
 - **Price today:** an estimate, a range that aims to hold 80% of the time (77% in 2026), and the reasons in dollars.
 - **No exact block needed:** pick a street or a whole town instead, for a wider estimate (5% and 9% average error).
+  Adding the years of lease left cuts that to 4% and 5%.
 - **Profit calculator:** what you must sell for after some years to get your money back, or to beat leaving it in savings.
   Counts stamp duty, loan interest, agents and fees, shows it by year and interest rate, and compares it with the outlook.
+  Already bought? Give the year to see your costs so far, using the tax rules of that year.
 - **Outlook:** weak, middle and strong cases for 5 and 10 years, checked against every starting year since 2001.
 - **What if policies change:** replays of real periods, such as the 2013 cooling measures. Scenarios, not forecasts.
 - **Paste a listing:** fills in the form, asks about anything missing, and compares the asking price. Uses Claude when a

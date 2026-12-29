@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import sys
+from datetime import date
 from pathlib import Path
 
 import altair as alt
@@ -13,8 +14,11 @@ import streamlit as st
 
 sys.path.insert(0, str(Path(__file__).parent / "src"))
 
+from sgprice.flats import LEASE_STEP  # noqa: E402
 from sgprice.listing import MAX_CHARS, connect  # noqa: E402
-from sgprice.profit import BUYERS, CHECKED, LOANS, MAX_LOAN, MIN_YEARS, Plan, by_year_and_rate, if_sold_for, outlook_at, target  # noqa: E402
+from sgprice.profit import (  # noqa: E402
+    BUYERS, CHECKED, FIRST_YEAR, LOANS, MAX_LOAN, MAX_LOAN_BEFORE, MIN_YEARS, Plan, by_year_and_rate, if_sold_for, outlook_at, so_far, target,
+)
 from sgprice.service import MODEL_PATH, PriceService, UnknownFlat, track_record  # noqa: E402
 
 MAP_DIR = Path("data/processed/price_map")
@@ -25,6 +29,7 @@ st.set_page_config(page_title="HDB resale prices", page_icon=":material/home_wor
 
 # Average error on 300 sales from Oct to Dec 2025 that the model had not seen
 PLACE_ERROR_PCT = {"street": 5, "town": 9}
+PLACE_ERROR_LEASE_KNOWN_PCT = {"street": 4, "town": 5}
 
 
 def version() -> tuple:
@@ -98,14 +103,23 @@ def pick_flat(service: PriceService, tab: str, draft: dict | None = None, label:
         st.session_state.setdefault(key, value)
         return key
 
-    a, b, c = st.columns(3)
+    a, b, c, d = st.columns(4)
     first = draft.get("flat_type") or ("4 ROOM" if "4 ROOM" in types else types[0])
     flat_type = a.selectbox("Flat type", types, format_func=str.capitalize, key=start("type", first))
-    floor = b.number_input(f"Floor (1 to {top})", 1, top, key=start("floor", draft.get("floor") or options["middle_floor"]))
-    median = options["flat_types"][flat_type]["median_area"]
-    area = c.number_input("Size in sqm", 20, 400, key=start(f"area {flat_type}", round(draft.get("area_sqm") or median)),
+    facts, lease = options["flat_types"][flat_type], None
+    if "leases" in facts:  # a street or town: its blocks differ in age
+        lease = b.selectbox("Years of lease left", [None, *facts["leases"]], key=start(f"lease {flat_type}", None),
+                            format_func=lambda x: "Any" if x is None else f"{x} to {x + LEASE_STEP - 1}")
+        facts = facts if lease is None else facts["leases"][lease]
+        top = facts["max_floor"]
+    else:
+        years = service.finder.find(address, flat_type, 1)["remaining_lease_yrs"].iloc[0]
+        b.text_input("Years of lease left", f"{years:.0f}", disabled=True, key=f"lease {suffix} {flat_type}", help="Fixed for this block.")
+    floor = c.number_input(f"Floor (1 to {top})", 1, top, key=start(f"floor {top}", min(top, draft.get("floor") or options["middle_floor"])))
+    median = facts["median_area"]
+    area = d.number_input("Size in sqm", 20, 400, key=start(f"area {flat_type} {lease}", round(draft.get("area_sqm") or median)),
                           help=f"The median {flat_type.lower()} here is {median:.0f} sqm")
-    return address, flat_type, floor, area
+    return address, flat_type, floor, area, lease
 
 
 def read_text() -> None:
@@ -255,9 +269,10 @@ def show_value(v: dict, tab: str, draft: dict | None = None) -> None:
     if place:
         youngest, oldest = max(place["lease_years_left"]), min(place["lease_years_left"])
         blocks = f"the {place['blocks']} blocks" if place["blocks"] > 1 else "the 1 block"
+        leases = f"They have about {oldest} years of lease left" if oldest == youngest else f"Leases left run from {oldest} to {youngest} years"
         st.markdown(md(f"{likely}This is the median of {blocks} here with this flat type and floor. "
-                       f"Leases left run from {oldest} to {youngest} years. "
-                       f"Estimates like this were off by about {PLACE_ERROR_PCT[place['kind']]}% on average in tests, "
+                       f"{leases}. "
+                       f"Estimates like this were off by about {(PLACE_ERROR_PCT if place['lease_from'] is None else PLACE_ERROR_LEASE_KNOWN_PCT)[place['kind']]}% on average in tests, "
                        "against 3 to 4% for an exact block."))
     else:
         st.markdown(md(f"{likely}{f['lease_years_left']:.0f} years of lease left, {f['mrt_km']:.1f} km from "
@@ -301,22 +316,32 @@ def show_value(v: dict, tab: str, draft: dict | None = None) -> None:
 
 def ask_plan(value: dict | None) -> Plan:
     """The calculator's questions: sliders for what moves the answer most, the rest folded away."""
+    this_year = date.today().year
+    when, beside, _ = st.columns(3, gap="medium")
+    bought = when.selectbox("When did you buy it?", [None, *range(this_year, FIRST_YEAR - 1, -1)], format_func=lambda y: "Not yet" if y is None else str(y))
+    held = this_year - bought if bought else 0
     rows = [st.columns(3, gap="medium") for _ in range(3)]
     # Asked first because it sets the usual rate and fees, though it is shown in the last row
     loan = rows[2][1].selectbox("How you pay", list(LOANS))
-    buyer = rows[2][2].selectbox("Who is buying", list(BUYERS), help="Decides the additional stamp duty: 0%, 5% or 20%.")
+    buyer = rows[2][2].selectbox("Who is buying", list(BUYERS), help="Decides the additional stamp duty, by the rules of the year you bought.")
     usual, none = LOANS[loan], loan == "No loan"
     # A new key per flat, so choosing a flat fills in its estimate
-    flat = "" if value is None else "{address} {flat_type} {floor} {area_sqm}".format(**value["flat"])
-    low, high = 100_000, 2_000_000
-    start = 600_000 if value is None else min(high, max(low, 5_000 * round(value["price"]["price"] / 5_000)))
+    flat = "past" if bought else "" if value is None else "{address} {flat_type} {floor} {area_sqm}".format(**value["flat"])
+    low, high = 50_000, 2_000_000
+    start = 600_000 if value is None or bought else min(high, max(low, 5_000 * round(value["price"]["price"] / 5_000)))
     a, b, c = rows[0]
-    price = a.slider("Price you buy for", low, high, start, step=5_000, format="$%,d", key=f"buy price {flat}")
-    years = b.slider("Years until you sell", MIN_YEARS, 30, 10, help="Resale flats have a 5-year minimum stay, so 5 is the earliest.")
-    rate = c.slider("Loan interest rate", 0.0, 6.0, usual["later_rate"] * 100, step=0.1, format="%.1f%%", key=f"rate {loan}", disabled=none,
+    price = a.slider("Price you paid" if bought else "Price you buy for", low, high, start, step=5_000, format="$%,d", key=f"buy price {flat}")
+    soonest = max(0, MIN_YEARS - held)
+    years = held + b.slider("Years from now until you sell" if bought else "Years until you sell", soonest, 30, soonest if bought else 10, key=f"years {bought}",
+                            help="Resale flats have a 5-year minimum stay, so 5 years after buying is the earliest.")
+    rate = c.slider("Average loan rate so far" if bought else "Loan interest rate", 0.0, 6.0, usual["first_rate" if bought else "later_rate"] * 100,
+                    step=0.1, format="%.1f%%", key=f"rate {loan} {bool(bought)}", disabled=none,
                     help="The average over the whole time. HDB loans are 2.6%. Bank loans are about 2% now and passed 4% in 2023.") / 100
+    ahead = rate
+    if bought:
+        ahead = beside.slider("Loan rate from now on", 0.0, 6.0, usual["later_rate"] * 100, step=0.1, format="%.1f%%", key=f"rate ahead {loan}", disabled=none) / 100
     a, b, c = rows[1]
-    share = a.slider("Loan, share of the price", 0, round(MAX_LOAN * 100), 0 if none else 75, step=5, format="%d%%", key=f"share {loan}", disabled=none) / 100
+    share = a.slider("Loan, share of the price", 0, round((MAX_LOAN_BEFORE if bought else MAX_LOAN) * 100), 0 if none else 75, step=5, format="%d%%", key=f"share {loan} {bool(bought)}", disabled=none) / 100
     renovation = b.slider("Renovation", 0, 200_000, 0, step=5_000, format="$%,d")
     profit = c.slider("Profit you want", 0, 500_000, 0, step=10_000, format="$%,d", help="On top of getting your money back.")
     rent = rows[2][0].slider("Rent you save a month", 0, 6_000, 0, step=100, format="$%,d",
@@ -329,25 +354,26 @@ def ask_plan(value: dict | None) -> Plan:
         more["buying_fees"] = c.number_input("Legal and admin, buying ($)", 0, 100_000, usual["buying_fees"], step=100, key=f"buying fees {loan}")
         more["selling_fees"] = d.number_input("Legal and admin, selling ($)", 0, 100_000, usual["selling_fees"], step=100, key=f"selling fees {loan}")
         a, b, c, d = st.columns(4)
-        more["loan_years"] = a.number_input("Loan length (years)", 5, 30 if loan == "Bank loan" else 25, 25, key=f"length {loan}", disabled=none)
+        more["loan_years"] = a.number_input("Loan length (years)", 5, 30 if loan == "Bank loan" or bought else 25, 25, key=f"length {loan} {bool(bought)}", disabled=none)
         more["monthly_costs"] = b.number_input("Running costs a month ($)", 0, 20_000, 0, step=10, help="Town council charges, property tax, repairs.")
         more["savings_rate"] = c.number_input("Savings would earn (%)", 0.0, 15.0, 2.5, step=0.1, help="2.5% is what the CPF Ordinary Account pays.") / 100
         more["cpf_share"] = d.number_input("Paid from CPF (%)", 0, 100, 100, step=10,
                                            help="Share of the down payment and instalments. It changes how much of the sale is cash, not the profit.") / 100
-    return Plan(price=price, years=years, loan=loan, buyer=buyer, loan_share=share, first_rate=rate, later_rate=rate,
+    return Plan(price=price, years=years, loan=loan, buyer=buyer, loan_share=share, first_rate=rate, later_rate=rate, rate_ahead=ahead, bought=bought, held=held,
                 renovation=renovation, profit=profit, monthly_rent_saved=rent, **more)
 
 
 def target_chart(plan: Plan, value: dict | None) -> alt.LayerChart:
     """The two target prices for every selling year, over the flat's outlook if one was chosen."""
-    span = range(MIN_YEARS, max(15, plan.years) + 1)
+    first = max(0, MIN_YEARS - plan.held)  # all years here count from now
+    span = range(first, max(first + 10, plan.years - plan.held) + 1)
     rows = []
     for years in span:
-        t = target(plan.model_copy(update={"years": years}))
+        t = target(plan.model_copy(update={"years": plan.held + years}))
         rows.append({"years": years, "back": t["money_back"], "beat": t["beat_savings"]})
     data = pd.DataFrame(rows)
-    x = alt.X("years:Q", title="Years until you sell", axis=alt.Axis(grid=False, format="d", tickMinStep=1),
-              scale=alt.Scale(domain=[MIN_YEARS, span[-1]], nice=False))
+    x = alt.X("years:Q", title="Years from now until you sell" if plan.bought else "Years until you sell", axis=alt.Axis(grid=False, format="d", tickMinStep=1),
+              scale=alt.Scale(domain=[first, span[-1]], nice=False))
     tip = [alt.Tooltip("years:Q", title="Years"), alt.Tooltip("back:Q", format="$,.0f", title="Money back"),
            alt.Tooltip("beat:Q", format="$,.0f", title="Beat savings")]
     base = alt.Chart(data).encode(x=x, tooltip=tip)
@@ -362,8 +388,8 @@ def target_chart(plan: Plan, value: dict | None) -> alt.LayerChart:
     layers += [
         base.mark_line(color=BLUE, strokeWidth=2).encode(y=alt.Y("back:Q", title=None, axis=axis, scale=alt.Scale(zero=False))),
         base.mark_line(color=BLUE, strokeWidth=2, strokeDash=[5, 4]).encode(y="beat:Q"),
-        base.transform_filter(alt.datum.years == plan.years).mark_circle(color=BLUE, size=90, opacity=1).encode(y="back:Q"),
-        base.transform_filter(alt.datum.years == plan.years).mark_circle(color=BLUE, size=90, opacity=1).encode(y="beat:Q"),
+        base.transform_filter(alt.datum.years == plan.years - plan.held).mark_circle(color=BLUE, size=90, opacity=1).encode(y="back:Q"),
+        base.transform_filter(alt.datum.years == plan.years - plan.held).mark_circle(color=BLUE, size=90, opacity=1).encode(y="beat:Q"),
         last.mark_text(text="Money back", **label).encode(y="back:Q"), last.mark_text(text="Beat savings", **label).encode(y="beat:Q"),
     ]
     return alt.layer(*layers).properties(height=320, padding={"right": 90})
@@ -376,33 +402,59 @@ def show_grid(plan: Plan) -> None:
     name = "Your rate"
     grid = pd.DataFrame(by_year_and_rate(plan, goals[goal]))
     grid["column"] = [("Sell for" if not plan.loan_share else name) if pd.isna(r) else f"{100 * r:.1f}%" for r in grid["rate"]]
-    grid["row"] = [f"{y} years" + (" (yours)" if y == plan.years else "") for y in grid["years"]]
+    from_now = grid["years"] - plan.held
+    grid["row"] = [("Now" if y == 0 else f"In {y} years" if plan.held else f"{y} years") + (" (yours)" if y == plan.years - plan.held else "") for y in from_now]
     grid["cell"] = [md(f"{rounded(s)} ({100 * r:+.0f}%)") for s, r in zip(grid["sale"], grid["rise"])]
     st.table(grid.pivot(index="row", columns="column", values="cell").loc[grid["row"].unique(), grid["column"].unique()]
              .rename_axis(index="Sell after", columns=None))
     st.caption("In brackets: the change from the price you paid."
-               + (f" Your rate is {100 * plan.first_rate:.1f}%." if plan.loan_share else ""))
+               + (f" Your rate{' from now on' if plan.bought else ''} is {100 * plan.rate_ahead:.1f}%." if plan.loan_share else ""))
 
 
 def show_answer(plan: Plan) -> None:
     """The final price. Drawn above the sliders so it stays in view while they move."""
     t = target(plan)
     goal = f"make {rounded(plan.profit)}" if plan.profit else "get your money back"
+    ahead = plan.years - plan.held
+    when = f"if you sell {f'in {ahead} years' if ahead else 'now'}, {plan.years} years after buying" if plan.bought else f"after {plan.years} years"
     with st.container(border=True):
         st.markdown(f"## {md('Sell for ' + rounded(t['money_back']))}")
-        st.markdown(md(f"to {goal} after {plan.years} years. That is **{100 * (t['money_back'] / plan.price - 1):+.0f}%** from the price you paid, "
+        st.markdown(md(f"to {goal} {when}. That is **{100 * (t['money_back'] / plan.price - 1):+.0f}%** from the price you paid, "
                        f"or {100 * t['yearly_growth_money_back']:+.1f}% a year.  \n"
                        f"To also beat {100 * plan.savings_rate:.1f}% a year in savings, sell for **{rounded(t['beat_savings'])}**."))
 
 
+def show_so_far(plan: Plan, value: dict | None) -> None:
+    """What a flat bought in the past has cost up to today."""
+    s = so_far(plan)
+    st.markdown("#### Your costs so far")
+    st.markdown(md(f"Estimated from {plan.bought} to today, on top of the ${plan.price:,.0f} price. Check that this is what you paid."))
+    costs = {**s["costs"], "Total so far": s["total"]}
+    st.table(pd.DataFrame({"": costs.keys(), "Amount": [md(f"${v:,.0f}".replace("$-", "−$")) for v in costs.values()]}).set_index(""))
+    if plan.loan_share:
+        monthly = f", at ${s['instalment_now']:,.0f} a month from now on" if s["instalment_now"] else ""
+        st.markdown(md(f"**Your loan:** about {rounded(s['loan_repaid'])} repaid and {rounded(s['loan_left'])} still owed{monthly}."))
+    if s["cpf_refund"]:
+        st.markdown(md(f"**CPF to put back when you sell:** about {rounded(s['cpf_refund'])}, including the 2.5% interest it would have earned. "
+                       "It is still your money."))
+    if value and plan.held >= MIN_YEARS:
+        today = if_sold_for(plan.model_copy(update={"years": plan.held}), value["price"]["price"])
+        st.markdown(md(f"**If you sold today at the estimated {rounded(value['price']['price'])}:** a {'profit' if today['profit'] >= 0 else 'loss'} of "
+                       f"{rounded(abs(today['profit']))} after all costs, or {signed(today['against_savings'])} compared with savings."))
+    st.caption(f"Uses the stamp duty and GST rules of {plan.bought}, as they stood in July. Fees and interest are estimates: "
+               "enter your own under Fees and other details.")
+
+
 def show_plan(plan: Plan, value: dict | None) -> None:
     t = target(plan)
+    if plan.bought:
+        show_so_far(plan, value)
     if not plan.monthly_rent_saved:
         st.caption("Rent is not counted. If you would be renting otherwise, move the rent slider: it can lower the price a lot.")
 
     show_grid(plan)
 
-    ahead = outlook_at(value, plan.years) if value else None
+    ahead = outlook_at(value, plan.years - plan.held) if value else None
     if ahead:
         st.markdown("#### Is that likely for this flat?")
         sales = {name: if_sold_for(plan, ahead[key]) for name, key in (("Weak", "low"), ("Middle", "mid"), ("Strong", "high"))}
@@ -422,7 +474,7 @@ def show_plan(plan: Plan, value: dict | None) -> None:
     costs = {"Price you paid": plan.price, **t["costs"], **({"Profit you want": plan.profit} if plan.profit else {})}
     costs["Sale price to get your money back"] = t["money_back"]
     st.table(pd.DataFrame({"": costs.keys(), "Amount": [md(f"${v:,.0f}".replace("$-", "−$")) for v in costs.values()]}).set_index(""))
-    if plan.loan_share:
+    if plan.loan_share and not plan.bought:
         st.markdown(md(f"**Monthly instalment:** ${t['first_instalment']:,.0f}."))
     s = if_sold_for(plan, t["money_back"])
     cash = f"{rounded(s['cash'])} is left in cash" if s["cash"] >= 0 else f"you top up {rounded(-s['cash'])} in cash for the selling costs"
@@ -445,7 +497,7 @@ def calculator_page() -> None:
     picked = pick_flat(load_service(), "calculator", label="Block, street or town (optional)")
     value = load_service().value(*picked) if picked else None
     if value:
-        st.caption(md(f"Estimated at {rounded(value['price']['price'])} today. Slide the price if yours is different."))
+        st.caption(md(f"Estimated at {rounded(value['price']['price'])} today."))
         for warning in value["warnings"]:
             st.warning(warning, icon=":material/info:")
     answer = st.container()

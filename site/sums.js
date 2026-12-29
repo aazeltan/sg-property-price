@@ -55,11 +55,14 @@ export function outlookAt(value, years) {
   return Object.fromEntries(['low', 'mid', 'high'].map((k) => [k, Math.exp(between(xs, points.map((p) => Math.log(p[k])), years))]));
 }
 
+/** The rule in force in a year, or the latest one: profit.rule. */
+export const rule = (byYear, year) => byYear[Math.max(...Object.keys(byYear).map(Number).filter((y) => !year || y <= year))];
+
 /** Buyer's Stamp Duty and the additional duty: profit.stamp_duty. */
-export function stampDuty(price, extra, rules) {
+export function stampDuty(price, extra, rules, year) {
   let duty = 0;
   let left = price;
-  for (const [size, rate] of rules.duty) {
+  for (const [size, rate] of rule(rules.duty, year)) {
     duty += Math.min(left, size ?? Infinity) * rate;
     left = Math.max(0, left - (size ?? Infinity));
   }
@@ -80,8 +83,9 @@ function repay(plan, rules) {
   let rate = 0;
   let amount = 0;
   for (let month = 0; month < Math.min(plan.years * 12, months); month++) {
-    if (month === 0 || month === rules.intro_years * 12) {
-      rate = month === 0 ? plan.first_rate : plan.later_rate;
+    if ([0, rules.intro_years * 12, plan.held * 12].includes(month)) { // the only months when the rate can change
+      const ahead = plan.held && month >= plan.held * 12;
+      rate = ahead ? plan.rate_ahead : month < rules.intro_years * 12 ? plan.first_rate : plan.later_rate;
       amount = instalment(balance, rate, months - month);
     }
     balance += balance * rate / 12 - amount;
@@ -95,49 +99,72 @@ function grow(first, monthly, rate, years) {
   return first * (1 + rate) ** years + add(monthly.map((x, i) => x * (1 + rate) ** ((years * 12 - i - 1) / 12)));
 }
 
+function buyingCosts(plan, rules) {
+  const [duty, extraDuty] = stampDuty(plan.price, rule(rules.buyers[plan.buyer], plan.bought), rules, plan.bought);
+  return {
+    'Stamp duty': duty, 'Additional stamp duty': extraDuty, 'Your agent when buying': plan.price * plan.buying_agent * (1 + rule(rules.gst, plan.bought)),
+    'Legal and admin fees when buying': plan.buying_fees + Math.min(rules.mortgage_duty_cap, plan.price * plan.loan_share * rules.mortgage_duty),
+    Renovation: plan.renovation,
+  };
+}
+const notZero = (costs) => Object.fromEntries(Object.entries(costs).filter(([, v]) => v));
+
+/** CPF used, with interest, which goes back to your CPF account at the sale. */
+function cpfRefund(plan, instalments, years, rules) {
+  const down = plan.price * (1 - plan.loan_share);
+  const cashFirst = plan.loan === 'Bank loan' ? plan.price * rules.bank_min_cash : 0;
+  return grow(Math.min(down * plan.cpf_share, Math.max(0, down - cashFirst)), instalments.map((x) => x * plan.cpf_share), rules.cpf_rate, years);
+}
+
+/** What a flat bought in the past has cost up to today: profit.so_far. */
+export function soFar(plan, rules) {
+  const [paid, owed] = repay({ ...plan, years: plan.held }, rules);
+  const months = plan.held * 12;
+  const borrowed = plan.price * plan.loan_share;
+  const costs = { ...buyingCosts(plan, rules), 'Loan interest': add(paid) + owed - borrowed, 'Running costs': plan.monthly_costs * months, 'Rent saved': -plan.monthly_rent_saved * months };
+  return {
+    costs: notZero(costs), total: add(Object.values(costs)), loan_left: owed, loan_repaid: borrowed - owed,
+    instalment_now: repay({ ...plan, years: plan.held + 1 }, rules)[0][months] ?? 0,
+    cpf_refund: cpfRefund(plan, Array.from({ length: months }, (_, m) => paid[m] ?? 0), plan.held, rules),
+  };
+}
+
 /** The sale prices that give your money back and that beat savings: profit.target. */
 export function target(plan, rules) {
   const borrowed = plan.price * plan.loan_share;
-  const [duty, extraDuty] = stampDuty(plan.price, rules.buyers[plan.buyer], rules);
-  const buying = {
-    'Stamp duty': duty, 'Additional stamp duty': extraDuty, 'Your agent when buying': plan.price * plan.buying_agent * (1 + rules.gst),
-    'Legal and admin fees when buying': plan.buying_fees + Math.min(rules.mortgage_duty_cap, borrowed * rules.mortgage_duty),
-    Renovation: plan.renovation,
-  };
+  const buying = buyingCosts(plan, rules);
   const [paid, owed] = repay(plan, rules);
   const months = plan.years * 12;
   const instalments = Array.from({ length: months }, (_, m) => paid[m] ?? 0);
   const monthly = instalments.map((x) => x + plan.monthly_costs - plan.monthly_rent_saved);
   const upfront = plan.price - borrowed + add(Object.values(buying));
-  const sellingAgent = plan.selling_agent * (1 + rules.gst);
+  const sellingAgent = plan.selling_agent * (1 + rule(rules.gst));
   const sellFor = (own) => Math.max(0, (own + owed + plan.selling_fees + plan.profit) / (1 - sellingAgent));
   const own = grow(upfront, monthly, 0, plan.years);
   const ownWithSavings = grow(upfront, monthly, plan.savings_rate, plan.years);
   const moneyBack = sellFor(own);
-  const down = plan.price - borrowed;
-  const cashFirst = plan.loan === 'Bank loan' ? plan.price * rules.bank_min_cash : 0;
-  const cpfRefund = grow(Math.min(down * plan.cpf_share, Math.max(0, down - cashFirst)), instalments.map((x) => x * plan.cpf_share), rules.cpf_rate, plan.years);
   const costs = {
     ...buying, 'Loan interest': add(paid) + owed - borrowed, 'Running costs': plan.monthly_costs * months,
     'Rent saved': -plan.monthly_rent_saved * months, 'Your agent when selling': moneyBack * sellingAgent,
     'Legal and admin fees when selling': plan.selling_fees,
   };
   return {
-    money_back: moneyBack, beat_savings: sellFor(ownWithSavings), costs: Object.fromEntries(Object.entries(costs).filter(([, v]) => v)),
-    first_instalment: paid[0] ?? 0, loan_left: owed, cpf_refund: cpfRefund, own_money: own, own_money_with_savings: ownWithSavings,
+    money_back: moneyBack, beat_savings: sellFor(ownWithSavings), costs: notZero(costs),
+    first_instalment: paid[0] ?? 0, loan_left: owed, cpf_refund: cpfRefund(plan, instalments, plan.years, rules), own_money: own, own_money_with_savings: ownWithSavings,
   };
 }
 
 export const yearly = (sale, plan) => (sale / plan.price) ** (1 / plan.years) - 1;
 
-/** The target for each selling year and loan rate. A null rate means the plan's own: profit.by_year_and_rate. */
+/** The target for each selling year and loan rate: profit.by_year_and_rate. A null rate means the plan's own.
+ *  For a flat already bought, rows start from now and a new rate only applies from now on. */
 export function byYearAndRate(plan, goal, rules) {
-  const years = [...new Set([...rules.grid_years, plan.years])].sort((a, b) => a - b);
+  const years = [...new Set([...(plan.held ? rules.grid_ahead.map((x) => plan.held + x).filter((x) => x >= rules.min_years) : rules.grid_years), plan.years])].sort((a, b) => a - b);
   const rates = plan.loan_share ? [null, ...rules.grid_rates] : [null];
   return years.map((y) => ({
     years: y,
     sales: rates.map((rate) => {
-      const sale = target({ ...plan, years: y, ...(rate === null ? {} : { first_rate: rate, later_rate: rate }) }, rules)[goal];
+      const sale = target({ ...plan, years: y, ...(rate === null ? {} : plan.held ? { rate_ahead: rate } : { first_rate: rate, later_rate: rate }) }, rules)[goal];
       return { rate, sale, rise: sale / plan.price - 1 };
     }),
   }));
@@ -146,7 +173,7 @@ export function byYearAndRate(plan, goal, rules) {
 /** Profit at a given sale price, and who gets the money: profit.if_sold_for. */
 export function ifSoldFor(plan, sale, rules) {
   const t = target(plan, rules);
-  const left = sale * (1 - plan.selling_agent * (1 + rules.gst)) - plan.selling_fees - t.loan_left;
+  const left = sale * (1 - plan.selling_agent * (1 + rule(rules.gst))) - plan.selling_fees - t.loan_left;
   const toCpf = Math.min(t.cpf_refund, Math.max(0, sale - t.loan_left));
   return { sale, profit: left - t.own_money, against_savings: left - t.own_money_with_savings, loan_left: t.loan_left, to_cpf: toCpf, cash: left - toCpf };
 }

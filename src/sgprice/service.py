@@ -93,21 +93,23 @@ class PriceService:
         return {"asking_price": asking, "gap": asking - price["price"],
                 "gap_pct": round(100 * (asking / price["price"] - 1), 1), "against_range": position}
 
-    def value(self, address: str, flat_type: str, floor: int, area: float | None = None) -> dict:
+    def value(self, address: str, flat_type: str, floor: int, area: float | None = None, lease_from: int | None = None) -> dict:
         """Price today, reasons, outlook, past sales and warnings. Raises UnknownFlat.
 
         `address` is a block, or a street or town from `FlatFinder.places()`. For a place, the answer
-        is the block with the median price, with a range covering all its blocks.
+        is the block with the median price, with a range covering all its blocks. `lease_from` narrows a
+        place to blocks with that many years left (70 means 70 to 79). An exact block has its own lease.
         """
         place = None
         if is_place(address):
-            flats = self.finder.find_all(address, flat_type, floor, area)
+            flats = self.finder.find_all(address, flat_type, floor, area, lease_from)
             every = self.model.predict(flats)
             middle = every["price"].argsort().iloc[(len(every) - 1) // 2]
             flat, prices = flats.iloc[[middle]], every.iloc[[middle]].copy()
             prices["low"], prices["high"] = range_across(every)
             lease = flats["remaining_lease_yrs"]
-            place = {"kind": "town" if address.strip().upper().endswith(WHOLE_TOWN) else "street", "blocks": len(flats), "cheapest": round(float(every["price"].min())),
+            place = {"kind": "town" if address.strip().upper().endswith(WHOLE_TOWN) else "street", "lease_from": lease_from,
+                     "blocks": len(flats), "cheapest": round(float(every["price"].min())),
                      "dearest": round(float(every["price"].max())),
                      "lease_years_left": [round(float(lease.min())), round(float(lease.max()))]}
         else:
@@ -121,7 +123,7 @@ class PriceService:
             {k: int(v) if k == "years" else round(float(v)) for k, v in row.items()} for row in ahead.to_dict("records")
         ]
         name = f"{f['block']} {f['road']}"
-        past = self._past_sales(address if place else name, f["flat_type"])
+        past = self._past_sales(address if place else name, f["flat_type"], lease_from)
         if place:
             name = address.strip().upper()
         return {
@@ -144,11 +146,11 @@ class PriceService:
             "warnings": self._warnings(f, bool(len(past))),
         }
 
-    def _past_sales(self, address: str, flat_type: str) -> pd.DataFrame:
+    def _past_sales(self, address: str, flat_type: str, lease_from: int | None = None) -> pd.DataFrame:
         sales = self.sales[self.sales["flat_type"] == flat_type]
         if not is_place(address):
             return sales[sales["address"] == address]
-        blocks = self.finder.blocks_in(address)
+        blocks = self.finder.blocks_in(address, lease_from)
         sales = sales[sales["address"].isin(blocks)]
         return sales.sample(PLACE_SALES_SHOWN, random_state=0) if len(sales) > PLACE_SALES_SHOWN else sales
 

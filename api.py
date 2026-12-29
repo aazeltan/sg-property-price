@@ -24,6 +24,7 @@ class Flat(BaseModel):
     flat_type: str = Field(examples=["4 ROOM"], max_length=30)
     floor: int = Field(examples=[8], ge=1, le=60)
     area_sqm: float | None = Field(None, description="Default: the block's median size", ge=20, le=400)
+    lease_from: int | None = Field(None, description="For a street or town only: 70 keeps blocks with 70 to 79 years left", ge=0, le=90, multiple_of=10)
 
 
 class Text(BaseModel):
@@ -60,7 +61,7 @@ def flats(address: str, request: Request) -> dict:
 @app.post("/value")
 def value(flat: Flat, request: Request) -> dict:
     """Today's price with a range, reasons, and the 5 and 10 year outlook."""
-    return request.app.state.service.value(flat.address, flat.flat_type, flat.floor, flat.area_sqm)
+    return request.app.state.service.value(flat.address, flat.flat_type, flat.floor, flat.area_sqm, flat.lease_from)
 
 
 @app.post("/sale-target")
