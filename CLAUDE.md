@@ -70,6 +70,7 @@ notebook**: clean code, tests, a deployed app, automated retraining.
   app. Every price is stored in advance by `build_site.py` (about 30 minutes; `--towns SERANGOON` for a quick try). Run it after every retrain
   and whenever a price, outlook, scenario or calculator number changes in Python. The sums in `site/sums.js` repeat `profit.py`, `outlook.py` and `service.py`:
   change both, `tests/test_site.py` compares them. Page wording is also repeated in `site/app.js` and `streamlit_app.py`.
+  The home page (what it is, how it was made) is plain HTML in `site/index.html`: update its scores and sales count after a retrain, a test checks the scores.
   Listings stay on Streamlit. `site/data` adds a few MB to git per rebuild.
 - The host swaps files under a running app, so anything cached in `streamlit_app.py` must be keyed on `version()`.
 - Say "median", not "typical", in anything the user sees.

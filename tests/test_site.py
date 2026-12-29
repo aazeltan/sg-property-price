@@ -170,3 +170,12 @@ def test_site_data_is_valid_json_and_named_safely(data):
     assert slug("KALLANG/WHAMPOA") == "kallang-whampoa"
     assert not any(isinstance(v, float) and math.isnan(v) for v in data["index"]["outlook"]["spread"])
     assert data["index"]["profit"]["duty"]["2023"][-1][0] is None  # JSON has no infinity
+
+
+def test_home_page_quotes_the_latest_scores():
+    root = Path(__file__).parent.parent
+    home = (root / "site/index.html").read_text()
+    scores = json.loads((root / "reports/price_model.json").read_text())
+    assert f"{scores['sales']:,} sales in {scores['period'][1][:4]}" in home
+    for method in ("model", "recent_sales", "linear"):
+        assert f">{scores[method]['mape']:.2f}%<" in home

@@ -642,15 +642,15 @@ function accuracyTab(root) {
 
 // ---------- start ----------
 const drawn = new Set();
-const tabs = ['price', 'calculator', 'map', 'accuracy'];
+const tabs = ['home', 'price', 'calculator', 'map', 'accuracy'];
 function openTab() {
-  const name = tabs.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'price';
+  const name = tabs.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'home';
   for (const t of tabs) {
     $(t).hidden = t !== name;
     $(`tab-${t}`).setAttribute('aria-selected', String(t === name));
   }
   scrollTo(0, 0);
-  if (!drawn.has(name)) {
+  if (!drawn.has(name) && (common || name !== 'accuracy')) { // the scores arrive with the prices
     drawn.add(name);
     ({ map: mapTab, accuracy: accuracyTab }[name] ?? (() => {}))($(name));
   }
@@ -660,7 +660,9 @@ async function start() {
   try {
     common = await load('index');
   } catch {
-    $('price').replaceChildren(el('p', { class: 'note' }, 'Could not load the prices. Check your connection. ', el('button', { type: 'button', onclick: start }, 'Try again')));
+    for (const t of ['price', 'calculator', 'accuracy']) {
+      $(t).replaceChildren(el('p', { class: 'note' }, 'Could not load the prices. Check your connection. ', el('button', { type: 'button', onclick: start }, 'Try again')));
+    }
     return;
   }
   places = listPlaces();
@@ -670,8 +672,9 @@ async function start() {
   'Type a block (684B Choa Chu Kang Crescent), a street (Ang Mo Kio Avenue 3) or a town (Toa Payoh). Short forms work too, like “684b cck cres”.');
   $('price').replaceChildren(form.node, result);
   calculator($('calculator'));
-  addEventListener('hashchange', openTab);
-  openTab();
+  if (location.hash === '#accuracy') openTab();
   form.choose(places.find((p) => p.name === START.name) ?? places.find((p) => p.kind === 'block'), START);
 }
+addEventListener('hashchange', openTab);
+openTab(); // the home page needs no data, so show it at once
 start();
