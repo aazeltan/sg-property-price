@@ -50,6 +50,17 @@ The 2026 score of the first version (3.66%) was already known when this version 
 built. Nothing was chosen using it, but sales from January 2027 will be the first
 completely fresh test.
 
+### What the main choices cost
+
+Measured on 30 December 2026, on 2025 sales, one run each. The model in use scores 3.24%.
+
+| Instead of | Error |
+|---|---|
+| No pricing rules | 3.20% |
+| Training from 2012, not 2017 | 3.27% |
+| Training from 2021, not 2017 | 3.22% |
+| A random split, not by date (a quarter of 2025 sales held out) | 3.13%, too good: it learns from later sales nearby |
+
 ### Tried and left out
 
 Tested on 2025 sales. None made a real difference, so the simpler model stayed.
