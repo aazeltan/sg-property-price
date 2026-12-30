@@ -52,6 +52,14 @@ def test_vercel_installs_the_same_versions_as_everyone_else():
     assert not [x for x in live if re.match("scipy|scikit|pyarrow|streamlit", x)]
 
 
+@pytest.mark.skipif(sys.platform != "linux", reason="Vercel runs Linux")
+def test_our_copy_of_openmp_loads():
+    """LightGBM asks for it by this exact name, so a renamed or missing file would break the website."""
+    code = f"import ctypes; lib = ctypes.CDLL({str(ROOT / 'api/lib/libgomp.so.1')!r}); print(lib.omp_get_max_threads() > 0)"
+    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
+    assert out.stdout.strip() == "True", out.stderr
+
+
 def test_model_prices_without_the_libraries_vercel_leaves_out(service, tmp_path):
     saved = io.BytesIO()
     joblib.dump(service, saved)

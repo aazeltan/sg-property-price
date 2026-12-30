@@ -180,7 +180,7 @@ The page shows the stored price at once and replaces it when the live one arrive
 
 Vercel's build stops at 225 MB of program and libraries. The full set is about 500 MB, so the live part leaves out what only training needs:
 pyarrow, scikit-learn and SciPy. LightGBM asks for SciPy but uses it only for sparse tables, so `live.py` gives it an empty
-stand-in. Tests check that prices are the same without these libraries. Run locally from Vercel's own build, the model loads in
+stand-in. It also brings its own copy of OpenMP (`api/lib`), a system library that LightGBM needs and Vercel's servers lack. Tests check that prices are the same without these libraries. Run locally from Vercel's own build, the model loads in
 about 2 seconds and then answers in under 0.1. The first visitor after a quiet spell waits for that load.
 
 ## Pasting a listing

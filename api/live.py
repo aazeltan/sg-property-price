@@ -6,6 +6,7 @@ Vercel installs only `api/pyproject.toml`, which leaves out what is only needed 
 """
 from __future__ import annotations
 
+import ctypes
 import sys
 from functools import lru_cache
 from importlib.util import find_spec
@@ -18,6 +19,14 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 
+def with_openmp() -> None:
+    """LightGBM needs a small system library that Vercel's servers lack. Load our copy if there is none."""
+    try:
+        ctypes.CDLL("libgomp.so.1")
+    except OSError:
+        ctypes.CDLL(str(Path(__file__).parent / "lib/libgomp.so.1"))
+
+
 def without_scipy() -> None:
     """LightGBM imports SciPy for sparse tables, which we never use. A stand-in saves 110 MB and start-up time."""
     sparse = ModuleType("scipy.sparse")
@@ -28,6 +37,8 @@ def without_scipy() -> None:
     sys.modules.update({"scipy": scipy, "scipy.sparse": sparse})
 
 
+if sys.platform == "linux":
+    with_openmp()
 if find_spec("scipy") is None:
     without_scipy()
 sys.path.insert(0, str(Path(__file__).parents[1] / "src"))
