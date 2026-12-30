@@ -1,6 +1,6 @@
 # What is this HDB flat worth?
 
-**[Open the app](https://singapore-property-prices.streamlit.app/)**
+**[Open the website](https://sg-property-price.vercel.app)** (opens at once) · [Streamlit version](https://singapore-property-prices.streamlit.app/) (may take a minute to wake)
 
 Pick a Singapore HDB flat, or paste a listing, and get today's price with a likely range, the reasons
 behind it, and a 5 and 10 year outlook. Built on 993,585 resale transactions from 1990 to 2026.
@@ -44,7 +44,7 @@ flowchart LR
     C --> D[train.py]
     D --> E[Saved model]
     E --> F[PriceService]
-    F --> G[Full app: Streamlit]
+    F --> G[Streamlit app]
     F --> I[build_site.py: every price in advance]
     I --> J[Instant website]
     F --> H[Web service: FastAPI]

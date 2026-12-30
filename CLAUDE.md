@@ -66,7 +66,7 @@ notebook**: clean code, tests, a deployed app, automated retraining.
 - **Profit calculator: done** (`profit.py`). The owner wants sliders with the final price on top. Sale price needed after 5 to 30 years to get money back and to beat savings. Rules and
   rates were checked 26 Dec 2026 (sources in `docs/how-it-works.md`): recheck them and update `CHECKED` when they change. CPF and HDB rates are
   set every quarter. `bought` prices a past purchase with the rules of its year (tables by year in `profit.py`, as of 1 July): add a row when a rule changes. Official sites (iras, hdb, cpf, mas) are blocked here, but a web search limited to those sites works.
-- **Instant website: built, for Vercel** (`site/`, `vercel.json`, `.vercelignore`). The owner wants portfolio visitors never to meet a sleeping
+- **Instant website: online** at https://sg-property-price.vercel.app, redeployed by Vercel on every push to `main` (`site/`, `vercel.json`, `.vercelignore`). The owner wants portfolio visitors never to meet a sleeping
   app. Every price is stored in advance by `build_site.py` (about 30 minutes; `--towns SERANGOON` for a quick try). Run it after every retrain
   and whenever a price, outlook, scenario or calculator number changes in Python. The sums in `site/sums.js` repeat `profit.py`, `outlook.py` and `service.py`:
   change both, `tests/test_site.py` compares them. Page wording is also repeated in `site/app.js` and `streamlit_app.py`.
@@ -74,6 +74,7 @@ notebook**: clean code, tests, a deployed app, automated retraining.
   Listings are the one live part: `api/live.py`, a Vercel function. Its libraries are in `api/pyproject.toml` and must stay under 225 MB with the model
   (the docs say 500, their build tool says 225): no pyarrow, scikit-learn or SciPy in anything `service.py` needs to predict. vercel.com is blocked here, but
   `npm i vercel`, a made-up `.vercel/project.json` and `vercel build --yes --token x` run the real build offline: do that after changing dependencies.
+  Then test `/api/live` on the real site: Vercel's servers lack system libraries that this machine has (`api/lib` holds OpenMP for that reason).
   `site/data` adds a few MB to git per rebuild.
 - The host swaps files under a running app, so anything cached in `streamlit_app.py` must be keyed on `version()`.
 - Say "median", not "typical", in anything the user sees.
