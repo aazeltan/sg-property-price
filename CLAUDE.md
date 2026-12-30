@@ -60,7 +60,7 @@ notebook**: clean code, tests, a deployed app, automated retraining.
 - **Listing reader: built, AI version not scored yet.** `listing.py`: Claude (or text patterns when there is no
   `ANTHROPIC_API_KEY`) fills fields with only what the text says, then `check()` matches the block, converts units
   and writes the questions. Keep maths and lookups out of the prompt. `evals/listings.jsonl`: 52 made-up listings
-  around real blocks. Change the prompt on `dev` only, score `test` once. Patterns: 37% of test listings ready to price.
+  around real blocks. Change the prompt on `dev` only, score `test` once. Patterns: 45% of test listings ready to price (seen twice now).
 - **Street and town prices: done** (`find_all`, `range_across`). Average error 5.2% for a street, 9.1% for a town; ranges held 74%
   and 73%. `lease_from` narrows a place to blocks with e.g. 70 to 79 years left (error 3.9% and 5.4%). The owner prefers simple dropdowns first: listings live in their own tab, not above the form.
 - **Profit calculator: done** (`profit.py`). The owner wants sliders with the final price on top. Sale price needed after 5 to 30 years to get money back and to beat savings. Rules and
@@ -71,7 +71,10 @@ notebook**: clean code, tests, a deployed app, automated retraining.
   and whenever a price, outlook, scenario or calculator number changes in Python. The sums in `site/sums.js` repeat `profit.py`, `outlook.py` and `service.py`:
   change both, `tests/test_site.py` compares them. Page wording is also repeated in `site/app.js` and `streamlit_app.py`.
   The home page (what it is, how it was made) is plain HTML in `site/index.html`: update its scores and sales count after a retrain, a test checks the scores.
-  Listings stay on Streamlit. `site/data` adds a few MB to git per rebuild.
+  Listings are the one live part: `api/live.py`, a Vercel function. Its libraries are in `api/pyproject.toml` and must stay under 225 MB with the model
+  (the docs say 500, their build tool says 225): no pyarrow, scikit-learn or SciPy in anything `service.py` needs to predict. vercel.com is blocked here, but
+  `npm i vercel`, a made-up `.vercel/project.json` and `vercel build --yes --token x` run the real build offline: do that after changing dependencies.
+  `site/data` adds a few MB to git per rebuild.
 - The host swaps files under a running app, so anything cached in `streamlit_app.py` must be keyed on `version()`.
 - Say "median", not "typical", in anything the user sees.
 

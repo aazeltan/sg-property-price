@@ -37,6 +37,18 @@ def block_number(block: str) -> int:
     return int(digits.group()) if digits else 0
 
 
+def plain_text(table: pd.DataFrame) -> pd.DataFrame:
+    """Store text the ordinary way instead of with pyarrow, so a saved model opens without that 166 MB library."""
+    plain = pd.StringDtype("python", na_value=np.nan)
+    types = {}
+    for name, kind in table.dtypes.items():
+        if isinstance(kind, pd.StringDtype):
+            types[name] = plain
+        elif isinstance(kind, pd.CategoricalDtype) and isinstance(kind.categories.dtype, pd.StringDtype):
+            types[name] = pd.CategoricalDtype(kind.categories.astype(plain), kind.ordered)
+    return table.astype(types).set_axis(pd.Index(list(table.columns), dtype=object), axis=1)
+
+
 class FlatFinder:
     def __init__(self, sales: pd.DataFrame, buildings: pd.DataFrame):
         """`buildings` lists the blocks standing today (`load_buildings`)."""
@@ -49,8 +61,9 @@ class FlatFinder:
         area = groups["floor_area_sqm"]
         known["median_area"], known["min_area"], known["max_area"] = area.median(), area.min(), area.max()
 
-        self.buildings = buildings.set_index(["block", "road"]).sort_index()
+        self.buildings = plain_text(buildings).set_index(["block", "road"]).sort_index()
         self.known = known[known.index.droplevel("flat_type").isin(self.buildings.index)].reset_index()
+        self.known = plain_text(self.known)
         self.by_road = dict(list(self.known.groupby("road")))
         self.now = s["month"].max()
 

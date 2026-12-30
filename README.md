@@ -46,8 +46,10 @@ flowchart LR
     E --> F[PriceService]
     F --> G[Full app: Streamlit]
     F --> I[build_site.py: every price in advance]
-    I --> J[Instant website: no server]
+    I --> J[Instant website]
     F --> H[Web service: FastAPI]
+    F --> K[Live listing reader: Vercel function]
+    K --> J
 ```
 
 Choices, tests and limits are explained in **[how it works](docs/how-it-works.md)**.
@@ -61,7 +63,7 @@ python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 streamlit run streamlit_app.py    # the web page
 uvicorn api:app                   # the web service, docs at /docs
-python -m http.server -d site     # the instant website, on http://localhost:8000
+python -m http.server -d site     # the instant website, on http://localhost:8000 (without pasted listings)
 python -m pytest                  # the tests
 ```
 
@@ -94,6 +96,7 @@ src/sgprice/scenarios.py what-if replays of past policy periods
 src/sgprice/profit.py   stamp duty, loan and the sale price needed for a profit
 streamlit_app.py        the web page
 api.py                  the web service
+api/live.py             reads and prices pasted listings on the instant website
 build_site.py           works out every price in advance for the instant website
 src/sgprice/site.py     what goes into those files
 site/                   the instant website: page, sums in JavaScript, and data

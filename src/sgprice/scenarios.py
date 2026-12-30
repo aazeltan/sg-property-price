@@ -15,7 +15,7 @@ import pandas as pd
 
 from sgprice.history import same_flat_index
 
-INDEX_PATH = Path("reports/real_index.json")
+INDEX_PATH = Path(__file__).parents[2] / "reports/real_index.json"
 YEARS = 5
 # name -> (first year, what was going on)
 SCENARIOS = {

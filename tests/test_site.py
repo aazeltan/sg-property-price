@@ -179,3 +179,14 @@ def test_home_page_quotes_the_latest_scores():
     assert f"{scores['sales']:,} sales in {scores['period'][1][:4]}" in home
     for method in ("model", "recent_sales", "linear"):
         assert f">{scores[method]['mape']:.2f}%<" in home
+
+
+@needs_node
+def test_live_price_replaces_the_stored_one(service, data, tmp_path):
+    address = f"3 {ROAD}"
+    record = files_of(data)[address]["4 ROOM"]
+    app = service.value(address, "4 ROOM", 5, 120)  # a size nothing here has sold at
+    live = {k: app[k] for k in ("price", "average_flat", "reasons")}
+    got = run_js(tmp_path, "return S.valueOf(G.record, 5, 120, G.common, G.live)", {"record": record, "common": data["index"], "live": live})
+    assert got["price"] == app["price"] and got["average"] == app["average_flat"] and dict(got["reasons"]) == app["reasons"]
+    assert [o["mid"] for o in got["outlook"]] == [pytest.approx(o["mid"], rel=0.002) for o in app["outlook"]]

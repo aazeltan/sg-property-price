@@ -121,15 +121,27 @@ ADDRESS = re.compile(
 )
 
 
+TOWNS = {
+    "AMK": "ANG MO KIO", "BB": "BUKIT BATOK", "BP": "BUKIT PANJANG", "CCK": "CHOA CHU KANG", "JE": "JURONG EAST", "JW": "JURONG WEST",
+    "TPY": "TOA PAYOH",
+}
+
+
 def read_with_rules(text: str) -> Listing:
     """A careful set of patterns. Good at tidy listings, poor at casual ones."""
     t = re.sub(r"\s+", " ", text.upper())
+    t = re.sub(rf"\b({'|'.join(TOWNS)})\b(?= (?:{STREET_WORDS})\b)", lambda m: TOWNS[m[1]], t)  # CCK Crescent, but not "BB cream"
 
     def first(pattern: str) -> re.Match | None:
         return re.search(pattern, t)
 
+    other = first(r"\bCONDO|\bFREEHOLD\b|\bFOR RENT\b|\bRENTAL\b|\bPER MONTH\b|/MTH|/MONTH|\bLANDED\b")
     address = ADDRESS.search(t)
     if m := first(r"\b([1-5])\s*-?\s*(?:RM|ROOM)S?\b"):
+        flat_type = f"{m[1]} ROOM"
+    elif not other and (m := first(r"\b([2-4])\s*-?\s*BED(?:DER|ROOM)S?\b")):  # HDB also counts the living room
+        flat_type = f"{int(m[1]) + 1} ROOM"
+    elif m := first(r"(?<!BLK )(?<!BLOCK )\b([3-5])(?:A|I|NG|S)\b(?!\s+[A-Z]+ (?:ROAD|RD|STREET|ST|AVENUE|AVE)\b)"):  # HDB model names: 4A, 5I, 3NG
         flat_type = f"{m[1]} ROOM"
     elif first(r"\bEXECUTIVE\b|\bMAISONETTE\b|\bE[AM]\b"):
         flat_type = "EXECUTIVE"
@@ -141,9 +153,9 @@ def read_with_rules(text: str) -> Listing:
     floor = None
     if m := first(r"#\s?(\d{2})\s?-"):
         floor = int(m[1])
-    elif m := first(r"\b(\d{1,2})\s*(?:TO|-)\s*(\d{1,2})\s*(?:FLOOR|STOREY|STORY)"):
+    elif m := first(r"\b(\d{1,2})\s*(?:TO|-)\s*(\d{1,2})\s*(?:FLOOR|STOREY|STORY)") or first(r"\b(?:FLOOR|LEVEL|STOREY)\s*:?\s*(\d{1,2})\s*(?:TO|-)\s*(\d{1,2})\b"):
         floor = (int(m[1]) + int(m[2])) // 2
-    elif m := first(r"\b(\d{1,2})(?:ST|ND|RD|TH)\s*(?:FLOOR|FLR|STOREY|STORY)\b") or first(r"\b(?:FLOOR|LEVEL|STOREY)\s*:?\s*(\d{1,2})\b"):
+    elif m := first(r"\b(\d{1,2})(?:ST|ND|RD|TH)\s*(?:FLOOR|FLR|STOREY|STORY)\b") or first(r"\b(?:FLOOR|LEVEL|STOREY)\s*:?\s*(\d{1,2})\b") or first(r"\b(\d{1,2})/F\b"):
         floor = int(m[1])
     level = first(r"\b(LOW|MID|MIDDLE|HIGH)(?:ER)?\s*(?:FLOOR|FLR|STOREY)")
 
@@ -159,8 +171,10 @@ def read_with_rules(text: str) -> Listing:
         price = round(float(m[1]) * 1e3)
     elif m := first(r"\$\s?(\d{1,3}(?:,\d{3})+|\d{6,7})\b"):
         price = int(m[1].replace(",", ""))
+    elif m := first(r"\b(?:ASK(?:ING)?|WANTS?|PRICED?|LETTING GO|SELLING)\b(?: PRICE)?(?: AT| FOR| IS)?\s*:?\s*(\d{3}(?:,?\d{3})?)(K?)\b"):  # no $ sign
+        price = int(m[1].replace(",", "")) * (1000 if m[2] else 1)
+        price = price if price >= 100_000 else None
 
-    other = first(r"\bCONDO|\bFREEHOLD\b|\bFOR RENT\b|\bRENTAL\b|\bPER MONTH\b|/MTH|/MONTH|\bLANDED\b")
     highlights = [name for name, pattern in {
         "renovated": r"\bRENOVATED\b|\bRENO\b", "original condition": r"\bORIGINAL CONDITION\b",
         "corner unit": r"\bCORNER\b", "unblocked view": r"\bUNBLOCKED\b",

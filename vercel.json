@@ -3,5 +3,14 @@
   "framework": null,
   "installCommand": "",
   "buildCommand": "",
-  "outputDirectory": "site"
+  "outputDirectory": "site",
+  "functions": {
+    "api/live.py": {
+      "maxDuration": 60,
+      "excludeFiles": "site/**"
+    }
+  },
+  "regions": [
+    "sin1"
+  ]
 }

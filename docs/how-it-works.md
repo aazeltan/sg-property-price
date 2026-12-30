@@ -172,6 +172,17 @@ The rules and rates come from Python, so they are only written once.
 
 Rebuild it after every retrain: `python build_site.py` takes about 30 minutes, mostly on the reasons.
 
+### The live part
+
+Pasted listings cannot be worked out in advance, so they use one small Python program, `api/live.py`, which Vercel starts when
+someone opens that tab. It reads the text and prices the exact flat with the model. Everything else on the site keeps working without it.
+The page shows the stored price at once and replaces it when the live one arrives, or says so if none comes.
+
+Vercel's build stops at 225 MB of program and libraries. The full set is about 500 MB, so the live part leaves out what only training needs:
+pyarrow, scikit-learn and SciPy. LightGBM asks for SciPy but uses it only for sparse tables, so `live.py` gives it an empty
+stand-in. Tests check that prices are the same without these libraries. Run locally from Vercel's own build, the model loads in
+about 2 seconds and then answers in under 0.1. The first visitor after a quiet spell waits for that load.
+
 ## Pasting a listing
 
 Paste a listing, or describe a flat in your own words, and the app fills in the form, asks about anything
@@ -183,7 +194,7 @@ missing or impossible, and compares the asking price with the estimate.
 
 Without a key, or if the service is down, a simpler reader built from text patterns is used instead. Phone numbers and
 emails are removed before anything is sent. To turn the AI reader on, set `ANTHROPIC_API_KEY` (online: in the
-app's Secrets). Never commit the key.
+app's Secrets, or the Vercel project's Environment Variables). Never commit the key.
 
 `evals/listings.jsonl` has 52 labelled listings: 14 to develop on, 38 to test on. They are made up around
 real blocks, not copied from listing sites, so expect real ones to be somewhat harder.
@@ -193,8 +204,8 @@ python evals/run_listings.py --reader rules --split test
 python evals/run_listings.py --reader claude --split test   # needs the key, costs money
 ```
 
-"Ready to price" means every field that affects the estimate is right. The text patterns manage 37% of the test
-listings (scores in `reports/listing_reader.json`).
+"Ready to price" means every field that affects the estimate is right. The text patterns manage 45% of the test
+listings, up from 37% before they learned more casual wording from the 14 development listings (scores in `reports/listing_reader.json`).
 
 ## Features
 

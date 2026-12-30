@@ -1,0 +1,19 @@
+# What Vercel installs for api/live.py. Same versions as ../requirements.txt: a test checks this.
+[project]
+name = "live"
+version = "1"
+requires-python = "==3.12.*"
+dependencies = [
+    "pandas==3.0.5",
+    "numpy==2.5.3",
+    "requests==2.34.2",
+    "lightgbm==4.7.0",
+    "joblib==1.6.0",
+    "fastapi==0.168.4",
+    "anthropic==2.24.0",
+]
+
+[tool.uv]
+package = false
+# LightGBM asks for SciPy (110 MB) but only needs it for sparse tables. See without_scipy() in live.py
+override-dependencies = ["scipy; python_version < '3'"]

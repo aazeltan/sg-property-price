@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import numpy as np
 import pandas as pd
-from sklearn.isotonic import IsotonicRegression
 
 from sgprice.history import same_flat_index
 
@@ -52,6 +51,8 @@ def lease_curve(sales: pd.DataFrame) -> np.ndarray:
     # Each lost year hurts at least as much as the one before, as finance theory says.
     # Without this, noise can make old flats look like they age more slowly than new ones.
     sales_in_band = [((lease > a) & (lease <= b)).sum() for a, b in used]
+    from sklearn.isotonic import IsotonicRegression  # only for training: the live website does without scikit-learn
+
     rule = IsotonicRegression(increasing=False, y_min=0)
     slopes = rule.fit_transform(np.arange(len(used)), beta[: len(used)], sample_weight=sales_in_band)
     slope = dict(zip(used, slopes))

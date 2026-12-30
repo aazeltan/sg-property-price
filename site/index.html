@@ -16,6 +16,7 @@
 <a role="tab" id="tab-home" href="#home" aria-controls="home" aria-selected="true">Home</a>
 <a role="tab" id="tab-price" href="#price" aria-controls="price">Price a flat</a>
 <a role="tab" id="tab-calculator" href="#calculator" aria-controls="calculator">Profit calculator</a>
+<a role="tab" id="tab-listing" href="#listing" aria-controls="listing">Paste a listing</a>
 <a role="tab" id="tab-map" href="#map" aria-controls="map">Price history map</a>
 <a role="tab" id="tab-accuracy" href="#accuracy" aria-controls="accuracy">How accurate is it?</a>
 </nav>
@@ -27,6 +28,7 @@
 <dl class="what">
 <div><dt><a href="#price">Price a flat</a></dt><dd>Pick a block, a street or a whole town. You get a price, a likely range, what pushes it up or down, and past sales there.</dd></div>
 <div><dt><a href="#calculator">Work out a profit</a></dt><dd>See what you must sell for to get your money back after stamp duty, loan interest and fees. It works for a flat you already own too.</dd></div>
+<div><dt><a href="#listing">Paste a listing</a></dt><dd>Drop in the text of an ad. It picks out the block, floor, size and asking price, asks about anything missing, and says if the price looks high or low.</dd></div>
 <div><dt><a href="#map">See how prices grew</a></dt><dd>A map of every town since 1990, comparing the same kinds of flats over time.</dd></div>
 <div><dt><a href="#accuracy">Check how good it is</a></dt><dd>How far off the estimates were on real sales, and what the model cannot see.</dd></div>
 </dl>
@@ -38,7 +40,7 @@
 <li><b>Train a model.</b> It builds many small decision trees, each one correcting the mistakes of those before it. The tool is called LightGBM.</li>
 <li><b>Test it fairly.</b> I priced every 2026 sale using only sales from before it, then compared the estimates with the real prices.</li>
 <li><b>Explain each price.</b> A method called SHAP splits every estimate into dollar amounts, such as how much the floor or the lease adds.</li>
-<li><b>Make it open instantly.</b> The prices are worked out in advance and stored, so there is no server to wait for.</li>
+<li><b>Make it open instantly.</b> The prices are worked out in advance and stored, so there is no server to wait for. Only pasted listings are priced live by the model.</li>
 </ol>
 
 <h3>How close it gets</h3>
@@ -53,10 +55,10 @@
 </section>
 <section role="tabpanel" id="price" aria-labelledby="tab-price" hidden><p class="soft">Loading prices…</p></section>
 <section role="tabpanel" id="calculator" aria-labelledby="tab-calculator" hidden><p class="soft">Loading prices…</p></section>
+<section role="tabpanel" id="listing" aria-labelledby="tab-listing" hidden><p class="soft">Loading prices…</p></section>
 <section role="tabpanel" id="map" aria-labelledby="tab-map" hidden></section>
 <section role="tabpanel" id="accuracy" aria-labelledby="tab-accuracy" hidden><p class="soft">Loading results…</p></section>
 <footer>
-<p>Got a listing to paste? Use the <a href="https://singapore-property-prices.streamlit.app/">full version</a>. It sleeps when nobody uses it, so it may take a minute or two to wake.</p>
 <p>A personal project, not financial advice. Data: HDB, SingStat, URA and OneMap. <a href="https://github.com/aazeltan/sg-property-price">Code on GitHub</a></p>
 </footer>
 </main>

@@ -10,7 +10,7 @@ from statistics import NormalDist
 import numpy as np
 import pandas as pd
 
-from sgprice.flats import WHOLE_TOWN, FlatFinder, UnknownFlat, is_place
+from sgprice.flats import WHOLE_TOWN, FlatFinder, UnknownFlat, is_place, plain_text
 from sgprice.geocode import normalise_road
 from sgprice.listing import Listing, ReadFailed, check, connect, read_with_claude, read_with_rules
 from sgprice.model import PriceModel
@@ -18,8 +18,9 @@ from sgprice.outlook import Z80, Outlook
 from sgprice.scenarios import load_real_index, what_if
 
 log = logging.getLogger(__name__)
-MODEL_PATH = Path("models/price_model.joblib")
-REPORTS = Path("reports")
+ROOT = Path(__file__).parents[2]  # so it works wherever it is started from
+MODEL_PATH = ROOT / "models/price_model.joblib"
+REPORTS = ROOT / "reports"
 SALES_SHOWN_FROM = 2017
 FEW_LEASE_DATA = 45  # few flats have sold with a shorter lease than this
 PLACE_SALES_SHOWN = 300  # a town has thousands: enough dots to see the pattern
@@ -49,14 +50,14 @@ class PriceService:
         self.model, self.outlook, self.finder = model, outlook, finder
         recent = sales[sales["year"] >= SALES_SHOWN_FROM]
         roads = {s: normalise_road(s) for s in recent["street_name"].unique()}
-        self.sales = pd.DataFrame({
+        self.sales = plain_text(pd.DataFrame({
             "address": (recent["block"].astype(str) + " " + recent["street_name"].map(roads)).astype("category"),
             "flat_type": recent["flat_type"].astype(str).astype("category"),
             "month": recent["month"],
             "floors": recent["storey_range"].astype(str).astype("category"),
             "area": recent["floor_area_sqm"].astype("float32"),
             "price": recent["resale_price"].astype("int32"),
-        }).reset_index(drop=True)
+        }).reset_index(drop=True))
 
     save = PriceModel.save
 

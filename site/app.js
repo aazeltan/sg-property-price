@@ -160,7 +160,7 @@ function finder(label, change, hint) {
 }
 
 /** Search box, flat type, floor and size. Calls change(flat), or change(null) when there is none. */
-function flatForm(label, change, hint = null) {
+function flatForm(label, change, hint = null, anySize = false) {
   const extra = el('div', { class: 'grid flat' });
   const status = el('div', { 'aria-live': 'polite' });
   let current = 0; // ignore answers that arrive after another choice
@@ -195,8 +195,9 @@ function flatForm(label, change, hint = null) {
       const groups = types[type].by_lease; // streets and towns whose blocks differ in age
       const record = groups?.[lease] ?? types[type];
       const top = record.floors;
-      const [small, large] = [record.sizes[0], record.sizes[record.sizes.length - 1]];
-      const flat = { place, type, record, file, lease: record === types[type] ? '' : lease, floor: Math.min(top, floor ?? Math.max(1, Math.floor(top / 2))), area: area ?? record.usual, notes: record.notes.map((n) => file.notes[n]) };
+      // A listing can give a size not sold here before. The live model can price it, the stored prices cannot
+      const [small, large] = [Math.min(record.sizes[0], anySize && area ? area : Infinity), Math.max(record.sizes[record.sizes.length - 1], anySize && area ? area : 0)];
+      const flat = { place, type, record, file, lease: record === types[type] ? '' : lease, floor: Math.min(top, floor ?? Math.max(1, Math.floor(top / 2))), area: Math.min(large, Math.max(small, area ?? record.usual)), notes: record.notes.map((n) => file.notes[n]) };
       const sqm = (x) => `${Math.round(x)} sqm`;
       const update = () => {
         last = flat;
@@ -371,7 +372,7 @@ async function pastSales(flat) {
   return found.sort((p, q) => q.month - p.month);
 }
 
-function showPrice(flat) {
+function showPrice(flat, ...extra) {
   const { value: v, place, type } = flat;
   const p = v.price;
   const where = place.kind === 'block' ? 'in this block' : 'here';
@@ -397,8 +398,8 @@ function showPrice(flat) {
 
   return [
     ...flat.notes.map((n) => el('p', { class: 'note' }, n)),
-    place.name === START.name && el('p', { class: 'note' }, b('This is an example flat. '), 'Search above to price your own.'),
-    el('div', { class: 'answer' }, el('p', {}, `${sentence(type)} flat, ${title(place.name)}, floor ${flat.floor}, ${Math.round(flat.area)} sqm`), el('h2', {}, `${money(p.price)} today`), el('p', {}, likely, about),
+    place.name === START.name && !extra.length && el('p', { class: 'note' }, b('This is an example flat. '), 'Search above to price your own.'),
+    el('div', { class: 'answer' }, el('p', {}, `${sentence(type)} flat, ${title(place.name)}, floor ${flat.floor}, ${Math.round(flat.area)} sqm`), el('h2', {}, `${money(p.price)} today`), el('p', {}, likely, about), extra,
       el('button', { type: 'button', style: 'margin-top:8px', onclick: () => { calculatorForm.choose(place, flat); location.hash = 'calculator'; } }, 'What should I sell it for later?')),
     el('h3', {}, 'Why this price'),
     el('p', {}, `Starting from the average flat sold (${money(v.average)}), these push the price up or down.`),
@@ -433,6 +434,127 @@ function plusRules(last) {
     el('div', { style: 'max-width:340px' }, slider('Price discount you expect', { min: 0, max: 40, value: plusCut, show: (x) => `${x}%` }, (x) => { plusCut = x; show(); })), answer,
     el('p', { class: 'soft' }, 'The discount is your guess. No Plus or Prime flat has reached the end of its 10-year minimum stay, so there are no resales to measure. '
       + 'The rules: fewer buyers qualify because of an income limit, the whole flat cannot be rented out, and the first owner pays HDB back part of the sale price.'));
+}
+
+// ---------- paste a listing ----------
+const LIVE = 'api/live'; // the only part of this site that needs a server
+
+async function askLive(body) {
+  const reply = await fetch(LIVE, body && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  if (!reply.ok) throw new Error(`live: ${reply.status}`);
+  return reply.json();
+}
+
+function listingTab(root) {
+  const box = el('textarea', { id: 'listing-text', maxlength: 6000, placeholder: 'For example: 4rm at 684B CCK Crescent, 7th floor, 90 sqm, newly renovated, asking $520k' });
+  const read = el('button', { type: 'button', class: 'main', onclick: () => readText() }, 'Read it');
+  const reader = el('p', { class: 'soft', style: 'margin-top:10px' });
+  const [status, questions, body, result] = [el('div', { 'aria-live': 'polite' }), el('div'), el('div', { hidden: true }), el('div')];
+  let found = null;
+  let draft = null;
+  let reading = 0;
+  let turn = 0; // ignore live prices for a flat that has since changed
+  let waiting = 0;
+
+  const form = flatForm('Block, street or town', (flat) => {
+    clearTimeout(waiting);
+    const mine = ++turn;
+    if (!flat) return result.replaceChildren();
+    const named = found?.draft.address; // a different block than the text names is another flat: its asking price does not apply
+    questions.hidden = Boolean(named) && named !== flat.place.name;
+    if (found && !named && draft.address !== flat.place.name) recheck(flat.place);
+    // The stored price shows at once, for the nearest size we have. Then the model prices this exact flat
+    const { sizes } = flat.record;
+    const stored = { ...flat, area: Math.min(sizes[sizes.length - 1], Math.max(sizes[0], flat.area)) };
+    show(stored, 'Checking with the live model…');
+    waiting = setTimeout(async () => {
+      try {
+        const live = await askLive({ address: flat.place.name, flat_type: flat.type, floor: flat.floor, area_sqm: flat.area, lease_from: flat.lease === '' ? null : +flat.lease });
+        if (mine === turn) show({ ...flat, notes: live.warnings, value: valueOf(flat.record, flat.floor, flat.area, common, live) }, 'Priced live by the model.');
+      } catch {
+        if (mine === turn) show(stored, `The live model did not answer, so this is our stored price for ${Math.round(stored.area)} sqm.`);
+      }
+    }, 300);
+    return undefined;
+  }, null, true);
+
+  const show = (flat, how) => result.replaceChildren(...showPrice(flat, asking(flat), el('p', { class: 'soft' }, how)));
+
+  function asking(flat) {
+    if (!draft || draft.address !== flat.place.name) return [];
+    const { price, low, high } = flat.value.price;
+    const ask = draft.asking_price;
+    const gap = 100 * (ask / price - 1);
+    const where = ask > high ? 'above the likely range' : ask < low ? 'below the likely range' : 'inside the likely range';
+    return [
+      ask ? el('p', {}, b(`Asking ${money(ask)}: `), `${Math.abs(gap).toFixed(0)}% ${gap >= 0 ? 'above' : 'below'} the estimate, ${where}.`) : null,
+      draft.highlights.length ? el('p', { class: 'soft' }, `The text also mentions: ${draft.highlights.join(', ')}. The estimate cannot see this.`) : null,
+    ];
+  }
+
+  function showQuestions() {
+    questions.replaceChildren(draft.questions.length
+      ? el('div', { class: 'note' }, b('Please check'), el('ul', {}, draft.questions.map((q) => el('li', {}, q))))
+      : el('p', { class: 'note' }, 'Everything needed was in the text. Check it below.'),
+    el('div', { class: 'near' }, draft.similar_addresses.map((a) => el('button', { type: 'button', onclick: () => choose(a) }, title(a)))));
+  }
+
+  const choose = (address) => {
+    const place = places.find((p) => p.name === address);
+    if (place) recheck(place, true);
+  };
+
+  /** The person picked the block, so ask again what is missing. */
+  async function recheck(place, fill = false) {
+    const mine = reading;
+    if (place.kind !== 'block') {
+      draft = { ...draft, address: place.name, questions: [], similar_addresses: [] };
+      questions.replaceChildren();
+    } else {
+      try {
+        const next = await askLive({ listing: found.listing, address: place.name });
+        if (mine !== reading) return;
+        draft = next;
+        showQuestions();
+      } catch {
+        if (mine !== reading) return;
+        draft = { ...draft, address: place.name, similar_addresses: [] };
+      }
+    }
+    if (fill || place.kind === 'block') fillIn(place);
+  }
+
+  const fillIn = (place) => form.choose(place, { type: draft.flat_type, floor: draft.floor ?? undefined, area: draft.area_sqm ?? undefined });
+
+  async function readText() {
+    const text = box.value.trim();
+    if (!text) return box.focus();
+    const mine = ++reading;
+    read.disabled = true;
+    status.replaceChildren(el('p', { class: 'soft', style: 'margin-top:14px' }, 'Reading… the first one can take a few seconds while the model starts.'));
+    try {
+      found = await askLive({ text });
+      draft = found.draft;
+      status.replaceChildren();
+      body.hidden = false;
+      questions.hidden = false;
+      showQuestions();
+      const place = places.find((p) => p.name === draft.address);
+      if (place) fillIn(place);
+      else form.choose(null);
+    } catch {
+      status.replaceChildren(el('p', { class: 'note' }, 'Could not read the listing just now. Please try again in a moment, or use Price a flat.'));
+    }
+    if (mine === reading) read.disabled = false;
+    return undefined;
+  }
+
+  root.replaceChildren(el('label', { for: 'listing-text' }, 'Paste a listing, or describe a flat'), box, read, reader, status, questions, body);
+  body.append(form.node, result);
+  // Wake the model now, so it is ready by the time the text is pasted
+  askLive().then((x) => reader.replaceChildren(x.reader === 'claude'
+    ? 'The text is sent to Claude, an AI model by Anthropic, to be read. Phone numbers and emails are removed first.'
+    : 'Read by matching text patterns, not AI, so tidy listings work best. Your text is not saved.')).catch(() => {});
 }
 
 // ---------- profit calculator ----------
@@ -635,14 +757,14 @@ function accuracyTab(root) {
     el('h3', {}, 'What it cannot see'),
     el('p', {}, 'Renovation, view, facing, the exact floor (HDB only publishes bands of 3) and how urgent the sale is. Future rule changes are not in the outlook.'),
     el('h3', {}, 'Why this page is instant'),
-    el('p', {}, 'Every price was worked out in advance and stored, so there is no server to wake up. Sizes in between the stored ones are filled in, '
+    el('p', {}, 'Every price was worked out in advance and stored, so there is no server to wake up. Only pasted listings are priced live. Sizes in between the stored ones are filled in, '
       + 'which changed the price by 0.04% on average for flats sold in 2026, and by about 1% at sizes that rarely sell.'),
   );
 }
 
 // ---------- start ----------
 const drawn = new Set();
-const tabs = ['home', 'price', 'calculator', 'map', 'accuracy'];
+const tabs = ['home', 'price', 'calculator', 'listing', 'map', 'accuracy'];
 function openTab() {
   const name = tabs.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'home';
   for (const t of tabs) {
@@ -650,9 +772,9 @@ function openTab() {
     $(`tab-${t}`).setAttribute('aria-selected', String(t === name));
   }
   scrollTo(0, 0);
-  if (!drawn.has(name) && (common || name !== 'accuracy')) { // the scores arrive with the prices
+  if (!drawn.has(name) && (common || !['accuracy', 'listing'].includes(name))) { // these need the prices first
     drawn.add(name);
-    ({ map: mapTab, accuracy: accuracyTab }[name] ?? (() => {}))($(name));
+    ({ map: mapTab, accuracy: accuracyTab, listing: listingTab }[name] ?? (() => {}))($(name));
   }
 }
 
@@ -660,7 +782,7 @@ async function start() {
   try {
     common = await load('index');
   } catch {
-    for (const t of ['price', 'calculator', 'accuracy']) {
+    for (const t of ['price', 'calculator', 'listing', 'accuracy']) {
       $(t).replaceChildren(el('p', { class: 'note' }, 'Could not load the prices. Check your connection. ', el('button', { type: 'button', onclick: start }, 'Try again')));
     }
     return;
@@ -672,7 +794,7 @@ async function start() {
   'Type a block (684B Choa Chu Kang Crescent), a street (Ang Mo Kio Avenue 3) or a town (Toa Payoh). Short forms work too, like “684b cck cres”.');
   $('price').replaceChildren(form.node, result);
   calculator($('calculator'));
-  if (location.hash === '#accuracy') openTab();
+  if (['#accuracy', '#listing'].includes(location.hash)) openTab();
   form.choose(places.find((p) => p.name === START.name) ?? places.find((p) => p.kind === 'block'), START);
 }
 addEventListener('hashchange', openTab);

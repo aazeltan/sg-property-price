@@ -84,7 +84,7 @@ class PriceModel:
         self.point = self._train(X, y, objective="regression")
         # The average flat's price must not depend on which flat is asked about
         sample = X.tail(5000).assign(t_months=self.t_now)
-        self.usual_demand = float(self.point.predict(sample, pred_contrib=True)[:, FEATURES.index("t_months")].mean())
+        self.usual_demand = float(self.point.booster_.predict(sample, pred_contrib=True)[:, FEATURES.index("t_months")].mean())
 
         # Range: learn the low and high ends without the latest months, then use those
         # months to see how much wider it must be to hold up on sales it never saw
@@ -97,7 +97,7 @@ class PriceModel:
         )
         known = self.level[self.level.index <= self.t_now - CALIBRATION_MONTHS]
         actual = (np.log(sales["resale_price"]) - market_now(known, sales["t_months"]))[recent]
-        miss = np.maximum(self.low.predict(X[recent]) - actual, actual - self.high.predict(X[recent]))
+        miss = np.maximum(self.low.booster_.predict(X[recent]) - actual, actual - self.high.booster_.predict(X[recent]))
         self.widen = float(np.quantile(miss, RANGE))
         return self
 
@@ -118,13 +118,14 @@ class PriceModel:
         """Log market level in the given months (t_months), or in the latest month."""
         return market_now(self.level, self.t_now if months is None else months)
 
+    # `booster_` is LightGBM itself. The wrapper around it, used for training, needs scikit-learn
     def predict(self, flats: pd.DataFrame, months: pd.Series | None = None) -> pd.DataFrame:
         """Price with a low and high end, today or in `months` (t_months) just after."""
         X = self._inputs(flats.drop(columns="t_months", errors="ignore"))
-        mid = self.point.predict(X)
+        mid = self.point.booster_.predict(X)
         # the range always contains the prediction itself
-        low = np.minimum(self.low.predict(X) - self.widen, mid)
-        high = np.maximum(self.high.predict(X) + self.widen, mid)
+        low = np.minimum(self.low.booster_.predict(X) - self.widen, mid)
+        high = np.maximum(self.high.booster_.predict(X) + self.widen, mid)
         out = np.exp(np.column_stack([mid, low, high]) + np.reshape(self.market(months), (-1, 1)))
         return pd.DataFrame(out, columns=["price", "low", "high"], index=flats.index)
 
@@ -135,7 +136,7 @@ class PriceModel:
         from the average flat. They describe the model, they do not prove cause.
         """
         X = self._inputs(flats.drop(columns="t_months", errors="ignore"))
-        shap = pd.DataFrame(self.point.predict(X, pred_contrib=True), columns=[*FEATURES, "base"], index=flats.index)
+        shap = pd.DataFrame(self.point.booster_.predict(X, pred_contrib=True), columns=[*FEATURES, "base"], index=flats.index)
         base = np.exp(shap["base"] + self.usual_demand + self.market())
         shap["t_months"] -= self.usual_demand
         logs = pd.DataFrame({name: shap[cols].sum(axis=1) for name, cols in REASONS.items()})

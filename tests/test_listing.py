@@ -135,3 +135,13 @@ def test_every_eval_answer_can_be_scored():
     assert summarise(rows)["all_fields_right_pct"] == 100
     rows = [c | {"grades": grade(listing(), c["expected"])} for c in cases]
     assert summarise(rows)["ready_to_price_pct"] < 15  # saying nothing must not score well
+
+
+@pytest.mark.parametrize(("text", "field", "value"), [
+    ("4rm at 684B CCK Crescent", "street", "CHOA CHU KANG CRESCENT"), ("3 bedroom HDB in Simei", "flat_type", "4 ROOM"),
+    ("3 bedroom condo", "flat_type", None), ("Blk 1 Yishun St 11, 4NG", "flat_type", "4 ROOM"), ("Blk 4A Boon Tiong Rd", "flat_type", None),
+    ("13/F", "floor", 13), ("Level: 7 to 9", "floor", 8), ("asking 560k", "asking_price", 560_000), ("bought at 380k", "asking_price", None),
+    ("Ask 838,888", "asking_price", 838_888), ("asking about 400 sqm", "asking_price", None),
+])
+def test_rules_read_casual_wording(text, field, value):
+    assert getattr(read_with_rules(text), field) == value

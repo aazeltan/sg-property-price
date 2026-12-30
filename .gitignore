@@ -15,3 +15,4 @@ models/*
 # what the online app needs: a host only sees what is in git
 !models/price_model.joblib
 !data/processed/price_map/
+.vercel/
