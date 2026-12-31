@@ -70,8 +70,9 @@ notebook**: clean code, tests, a deployed app, automated retraining.
   app. Every price is stored in advance by `build_site.py` (about 30 minutes; `--towns SERANGOON` for a quick try). Run it after every retrain
   and whenever a price, outlook, scenario or calculator number changes in Python. The sums in `site/sums.js` repeat `profit.py`, `outlook.py` and `service.py`:
   change both, `tests/test_site.py` compares them. Page wording is also repeated in `site/app.js` and `streamlit_app.py`.
-  Redesigned 31 Dec 2026: four pages (Price, Profit, Map, About), the tool itself is the first screen, extras are folded away. The owner asked for easier, more
-  interactive and fewer extras, so think twice before adding a section. The chosen flat is in the address (`#price/684B_CHOA_CHU_KANG_CRESCENT/4_ROOM/7/90`): keep old links working.
+  Design chosen by the owner on 31 Dec 2026: plain white, dropdowns on the left, answer on the right, four pages (Price, Profit, Map, About). A colourful version
+  with a drawn block, draggable charts and scenario buttons was rejected as confusing, so do not add those back. Show mock-ups before any redesign.
+  The chosen flat is in the address (`#price/684B_CHOA_CHU_KANG_CRESCENT/4_ROOM/7/90`): keep old links working. Policy scenarios are in the Streamlit app only.
   The About page is plain HTML in `site/index.html`: update its scores and sales count after a retrain, a test checks the scores.
   Pasting a listing was removed from this site (Dec 2026, owner's request) and stays in the Streamlit app only, so the site needs no server.
   The map page is `src/sgprice/web/price_map.html`; `site/map` and `data/processed/price_map` hold copies, a test checks they match.

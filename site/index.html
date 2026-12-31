@@ -6,59 +6,53 @@
 <meta property="og:title" content="What is this HDB flat worth?">
 <meta property="og:description" content="Price any Singapore HDB resale flat, see why, and look 10 years ahead. Built on 993,585 real sales.">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%239fd8f2'/><path fill='%23e2492f' d='M7 6h6v26H7z'/><path fill='%23fff' d='M13 6h12v26H13z'/><path fill='%2310222e' d='M15 9h3v3h-3zm5 0h3v3h-3zm-5 6h3v3h-3zm5 0h3v3h-3zm-5 6h3v3h-3zm5 0h3v3h-3z'/></svg>">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap" media="print" onload="this.media='all'">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;600;700&display=swap" media="print" onload="this.media='all'">
 <link rel="stylesheet" href="style.css">
 <link rel="modulepreload" href="sums.js">
 <link rel="preload" href="data/index.json" as="fetch" crossorigin>
 </head><body>
-<header><a class="name" href="#price">HDB flat prices</a>
 <nav aria-label="Pages">
 <a id="tab-price" href="#price">Price</a>
 <a id="tab-profit" href="#profit">Profit</a>
 <a id="tab-map" href="#map">Map</a>
 <a id="tab-about" href="#about">About</a>
-</nav></header>
+</nav>
 <main>
 <section id="price">
-<div class="band sky"><div class="wide hero">
-<div class="ask">
-<h1>What is this flat worth?</h1>
-<p>An estimate for any resale flat in Singapore’s public housing, learned from real sales.</p>
-<div id="find"></div>
-<div id="choices"></div>
-</div>
+<h1>What is this HDB flat worth?</h1>
+<div class="two">
+<div class="form fields" id="choices"></div>
 <div class="told" id="told" aria-live="polite"><p>Loading prices…</p></div>
-<div class="picture" id="picture"></div>
-</div></div>
-<div class="wide" id="more"></div>
+<div class="rest" id="more"></div>
+</div>
 </section>
-<section id="profit" hidden><p class="wide">Loading prices…</p></section>
+<section id="profit" hidden><p>Loading prices…</p></section>
 <section id="map" hidden></section>
 <section id="about" hidden>
-<div class="band leaf"><div class="wide split">
-<div><h1>About 3.6% off the real price, on average</h1>
-<p>I priced every one of the 25,316 sales in 2026 using only earlier sales, then compared. A personal project by one person, with <a href="https://github.com/aazeltan/sg-property-price">all the code on GitHub</a>.</p></div>
-<div class="panel"><h2>Average error</h2><div class="bars">
-<div><span>This model</span><div class="bar"><i style="width:32.5%"></i><b style="left:calc(32.5% + 8px)">3.55%</b></div></div>
-<div><span>Recent sales in the same block</span><div class="bar"><i class="plain" style="width:50.3%"></i><b style="left:calc(50.3% + 8px)">5.50%</b></div></div>
-<div><span>Simple linear model</span><div class="bar"><i class="plain" style="width:70%"></i><b style="left:calc(70% + 8px)">7.65%</b></div></div>
-</div></div>
-</div></div>
-<div class="wide">
-<h2>How it works</h2>
-<ol class="steps">
-<li><b>Collect</b> 993,585 resale records from HDB, from 1990 to 2026.</li>
-<li><b>Add</b> each block’s location, its nearest MRT station at the time, and the years of lease left.</li>
-<li><b>Learn</b> from sales since 2017 with LightGBM, which combines many small decision trees.</li>
-<li><b>Explain</b> each price in dollars with SHAP, a method that splits an estimate into its causes in the model.</li>
+<h1>About this site</h1>
+<p>Most people in Singapore live in HDB flats, public housing that owners can later resell. This site estimates what a resale flat would sell for today, and what it could be worth later. It is a personal project, and <a href="https://github.com/aazeltan/sg-property-price">the code is on GitHub</a>.</p>
+<h2>How it was made</h2>
+<ol>
+<li>I collected 993,585 resale records from HDB, from 1990 to 2026.</li>
+<li>I added each block’s location, its nearest MRT station at the time, and the years of lease left.</li>
+<li>A model called LightGBM learned from the sales since 2017. It combines many small decision trees.</li>
+<li>A method called SHAP splits each price into dollars for location, size, lease and so on.</li>
 </ol>
-<div id="record"></div>
+<h2>How close it gets</h2>
+<p>I priced all 25,316 sales in 2026 using only earlier sales, then compared with the real prices.</p>
+<div class="scroll"><table>
+<thead><tr><th scope="col">Method</th><th scope="col">Average error</th></tr></thead>
+<tbody><tr><th scope="row"><strong>This model</strong></th><td>3.55%</td></tr>
+<tr><th scope="row">Recent sales in the same block</th><td>5.50%</td></tr>
+<tr><th scope="row">Simple linear model</th><td>7.65%</td></tr></tbody>
+</table></div>
+<p>The likely range held 77% of the time. It aims for 80%.</p>
+<p>I also tested the 5 and 10 year outlook from 37 past starting points. The real change was inside the range every time, but the ranges are wide.</p>
 <h2>What it can’t see</h2>
-<p>Renovation, the view, the exact floor (HDB only publishes groups of 3) and how urgent the sale is. The outlook doesn’t know about future rule changes. Treat every price as a starting point.</p>
-</div>
+<p>Renovation, the view, the exact floor (HDB only publishes groups of 3), how urgent the sale is, and future rule changes.</p>
 </section>
 </main>
-<footer class="wide"><p>A personal project, not financial advice. Data: HDB, SingStat, URA and OneMap. <a href="https://github.com/aazeltan/sg-property-price">Code on GitHub</a></p></footer>
+<footer><p>A personal project, not financial advice. Data: HDB, SingStat, URA and OneMap.</p></footer>
 <noscript>Pricing a flat needs JavaScript.</noscript>
 <script type="module" src="app.js"></script>
 </body></html>

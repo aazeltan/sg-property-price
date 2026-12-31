@@ -19,7 +19,6 @@ import pandas as pd
 
 from sgprice import profit
 from sgprice.flats import ANY_BLOCK, WHOLE_TOWN
-from sgprice.geocode import ABBREVIATIONS
 from sgprice.model import REASONS
 from sgprice.outlook import HORIZONS, Z80
 from sgprice.scenarios import SCENARIOS, YEARS, load_real_index, what_if
@@ -156,7 +155,7 @@ def common(service: PriceService, reports: Path = Path("reports")) -> dict:
     for story, (start, _) in zip(stories, SCENARIOS.values()):
         story["change"] = round(index[start + YEARS] - index[start] - o.real_growth * YEARS, 6)
     return {
-        "month": service.data_up_to, "abbreviations": ABBREVIATIONS, "reasons": REASON_NAMES,
+        "month": service.data_up_to, "reasons": REASON_NAMES,
         "outlook": {
             "years": list(HORIZONS), "inflation": float(o.inflation), "growth": float(o.real_growth),
             "usual": [float(o.usual_ageing[h]) for h in HORIZONS],

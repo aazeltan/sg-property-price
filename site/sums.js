@@ -177,16 +177,3 @@ export function ifSoldFor(plan, sale, rules) {
   const toCpf = Math.min(t.cpf_refund, Math.max(0, sale - t.loan_left));
   return { sale, profit: left - t.own_money, against_savings: left - t.own_money_with_savings, loan_left: t.loan_left, to_cpf: toCpf, cash: left - toCpf };
 }
-
-/** Addresses matching what was typed, best first. Handles "blk 684b cck cres" style shortcuts. */
-export function search(text, places, abbreviations, limit = 40) {
-  const words = text.toUpperCase().replace(/\b(BLK|BLOCK)\b/g, ' ').replace(/[^A-Z0-9.'/ ]/g, ' ').split(' ').filter(Boolean);
-  if (!words.length) return places.slice(0, limit);
-  const fits = (place, word) => {
-    const full = abbreviations[word];
-    return place.words.some((w) => w.startsWith(word) || (full && w === full)) || place.initials.startsWith(word);
-  };
-  const score = (p) => (p.words[0] === words[0] ? 0 : p.kind === 'town' ? 1 : p.kind === 'street' ? 2 : 3);
-  return places.filter((p) => words.every((w) => fits(p, w))).map((p, i) => [score(p), i, p])
-    .sort((a, b) => a[0] - b[0] || a[1] - b[1]).slice(0, limit).map((x) => x[2]);
-}

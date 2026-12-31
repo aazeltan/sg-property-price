@@ -153,19 +153,6 @@ def test_calculator_matches_python(data, tmp_path):
         assert got == (None if years > 10 else pytest.approx(outlook_at(value, years)))
 
 
-@needs_node
-@pytest.mark.parametrize(("typed", "first"), [
-    ("blk 3a bedok nth ave 1", f"3A {ROAD}"), ("bedok", "BEDOK (WHOLE TOWN)"), ("3 bedok", f"3 {ROAD}"), ("bna1 3", None), ("zzz", None),
-])
-def test_search_understands_shortcuts(tmp_path, data, typed, first):
-    names = ["BEDOK (WHOLE TOWN)", f"{ROAD} (ANY BLOCK)", f"3 {ROAD}", f"3A {ROAD}", f"30 {ROAD}"]
-    kinds = ["town", "street", "block", "block", "block"]
-    places = [{"name": n, "kind": k, "words": n.replace("(", "").replace(")", "").split(), "initials": "-"} for n, k in zip(names, kinds)]
-    found = run_js(tmp_path, "return S.search(G.typed, G.places, G.short).map((p) => p.name)",
-                   {"typed": typed, "places": places, "short": data["index"]["abbreviations"]})
-    assert (found[0] if found else None) == first
-
-
 def test_site_data_is_valid_json_and_named_safely(data):
     assert slug("KALLANG/WHAMPOA") == "kallang-whampoa"
     assert not any(isinstance(v, float) and math.isnan(v) for v in data["index"]["outlook"]["spread"])
@@ -193,8 +180,14 @@ def test_map_page_copies_match():
     assert (SITE.parent / "data/processed/price_map/index.html").read_text() == page
 
 
-def test_example_flats_exist():
+def test_first_flat_exists():
     index = json.loads((SITE / "data/index.json").read_text())
-    streets = {road: blocks for road, _, _, blocks in index["streets"]}
-    assert "684B" in streets["CHOA CHU KANG CRESCENT"] and "1D" in streets["CANTONMENT ROAD"] and "ANG MO KIO AVENUE 3" in streets
-    assert "BISHAN" in [town for town, _ in index["towns"]]
+    assert "684B" in {road: blocks for road, _, _, blocks in index["streets"]}["CHOA CHU KANG CRESCENT"]
+
+
+def test_about_page_quotes_the_latest_ranges():
+    record = json.loads((SITE / "data/index.json").read_text())["record"]
+    page = (SITE / "index.html").read_text()
+    assert f"held {record['price']['range']['contains_actual_pct']:.0f}% of the time" in page
+    assert f"from {len(record['outlook'])} past starting points" in page
+    assert all(r["forecast_pct"][0] <= r["actual_pct"] <= r["forecast_pct"][2] for r in record["outlook"])  # "inside the range every time"

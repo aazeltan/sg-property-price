@@ -1,23 +1,23 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <title>HDB price history map</title>
-<meta name="claude:search" content="Interactive map of Singapore HDB resale prices from 1990 to today. Move a year slider, pick a flat type and compare towns by median price or by growth of the same flats, with or without inflation. A pale blue sea with a white island made of blue dots, one per block, plus line and bar charts for the chosen town.">
+<meta name="claude:search" content="Interactive map of Singapore HDB resale prices from 1990 to today. Move a year slider, pick a flat type and compare towns by median price or by growth of the same flats, with or without inflation. White page with an island map made of blue dots, one per block, plus line and bar charts for the chosen town.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;600;700&display=swap">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#fff,#0d141c);--sea:light-dark(#9fd8f2,#12263d);--ink:light-dark(#10222e,#eef3f6);--soft:light-dark(#526370,#a5b3be);--line:light-dark(#dde4e8,#28343f);--land:light-dark(#fff,#0b121a);--none:light-dark(#84939d,#6b7a86);--data:light-dark(#0b63b0,#6ab4f5);--pick:light-dark(#b52d17,#ff7d66);--field:light-dark(#fff,#17212b)}
+:root{color-scheme:light dark;--bg:light-dark(#fff,#141517);--ink:light-dark(#17191c,#eeeeec);--soft:light-dark(#5d6166,#a9acb0);--line:light-dark(#dcdcd8,#34363a);--land:light-dark(#efefec,#212327);--none:light-dark(#85898e,#74787d);--data:light-dark(#1a55c4,#86b0ff);--pick:light-dark(#b52d17,#ff7d66);--field:light-dark(#fff,#141517)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
-body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 Overpass,"Segoe UI",system-ui,sans-serif;overflow-x:clip}
-.wide{max-width:1180px;margin-inline:auto;padding-inline:max(16px,3vw)}.sea{background:var(--sea);padding-block:clamp(24px,3.4vw,44px)}.side{background:var(--field);border-radius:10px;padding:20px 22px}.side a{display:inline-grid;place-items:center;min-height:44px;padding:4px 16px;border-radius:8px;background:var(--ink);color:var(--bg);font-weight:600;font-size:16px;text-decoration:none;margin-top:14px}details{border-top:1px solid var(--line);padding:8px 0}details:last-of-type{border-bottom:1px solid var(--line)}summary{cursor:pointer;padding:8px 0;font-weight:600}.folds{margin-top:36px}
-h1{font-size:clamp(32px,4.2vw,50px);line-height:1.05;font-weight:800;margin:0 0 12px;max-width:27ch;text-wrap:balance}
-h2{font-size:24px;line-height:1.2;font-weight:800;margin:0 0 6px}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 "Public Sans","Segoe UI",system-ui,sans-serif;overflow-x:clip}
+.side a{color:var(--data);text-underline-offset:3px;display:inline-block;padding:10px 0}details{border-top:1px solid var(--line);padding:8px 0}details:last-of-type{border-bottom:1px solid var(--line)}summary{cursor:pointer;padding:8px 0;font-weight:600}.folds{margin-top:36px}
+h1{font-size:32px;line-height:1.2;font-weight:700;margin:0 0 8px;max-width:27ch;text-wrap:balance}
+h2{font-size:20px;line-height:1.3;font-weight:700;margin:0 0 6px}
 p{margin:0 0 14px;max-width:68ch}.soft{color:var(--soft);font-size:15px}
 .controls{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:end;margin:22px 0 14px}
 .controls label,.controls .lab{display:grid;gap:4px;font-size:15px;font-weight:600}
-select,button{font:16px/1.2 Overpass,"Segoe UI",system-ui,sans-serif;color:var(--ink);background:var(--field);border:1px solid var(--none);border-radius:8px;min-height:44px;padding:0 12px}
+select,button{font:16px/1.2 "Public Sans","Segoe UI",system-ui,sans-serif;color:var(--ink);background:var(--field);border:1px solid var(--none);border-radius:6px;min-height:44px;padding:0 12px}
 button{cursor:pointer}:focus-visible{outline:3px solid var(--pick);outline-offset:2px}
-.seg{display:flex}.seg button:first-child{border-radius:8px 0 0 8px;border-right:0}.seg button:last-child{border-radius:0 8px 8px 0}
+.seg{display:flex}.seg button:first-child{border-radius:6px 0 0 8px;border-right:0}.seg button:last-child{border-radius:0 6px 6px 0}
 button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .controls .check{display:flex;align-items:center;gap:8px;min-height:44px;font-size:16px;font-weight:400}
 input[type=checkbox]{width:20px;height:20px;accent-color:var(--data)}
@@ -26,10 +26,10 @@ input[type=checkbox]{width:20px;height:20px;accent-color:var(--data)}
 #map text{font-size:13px;fill:var(--ink);stroke:var(--land);stroke-width:4px;paint-order:stroke;stroke-linejoin:round;text-anchor:middle}
 #map text.on{font-weight:600;font-size:15px;fill:var(--pick)}
 .time{display:grid;grid-template-columns:auto auto 1fr;gap:16px;align-items:center;margin-top:8px}
-#yr{font-size:44px;line-height:1;font-weight:800;min-width:2.4em}#year{width:100%;height:44px;accent-color:var(--data)}
+#yr{font-size:32px;line-height:1;font-weight:700;min-width:2.4em}#year{width:100%;height:44px;accent-color:var(--data)}
 .key{display:grid;gap:4px;max-width:420px;margin-top:10px;font-size:15px}
 .key i{height:12px;border-radius:2px;display:block}.key div{display:flex;justify-content:space-between}
-.big{font-size:44px;line-height:1.05;font-weight:800}.pair{display:flex;flex-wrap:wrap;gap:16px 32px;margin:12px 0 18px}.pair span{display:block;font-size:14px;color:var(--soft)}
+.big{font-size:34px;line-height:1.1;font-weight:700}.pair{display:flex;flex-wrap:wrap;gap:16px 32px;margin:12px 0 18px}.pair span{display:block;font-size:14px;color:var(--soft)}
 #line{display:block;width:100%;height:230px;overflow:visible}#line text{font-size:13px;fill:var(--soft)}#line .name{fill:var(--ink)}
 .row{margin-top:34px}
 .bars{display:grid;gap:8px;margin-top:14px}.bars div{display:grid;grid-template-columns:7.5em minmax(0,1fr);gap:12px;align-items:center;font-size:15px}
@@ -41,10 +41,9 @@ tr.on td{font-weight:600}tr.on button{font-weight:600;color:var(--pick)}td.grow{
 #tip{position:absolute;z-index:3;pointer-events:none;background:var(--field);border:1px solid var(--none);border-radius:4px;padding:8px 10px;font-size:14px;line-height:1.35;box-shadow:0 4px 16px #0002;width:max-content;max-width:220px}#tip b{display:block;font-size:16px}
 .notes{columns:2;column-gap:40px}.notes p{break-inside:avoid;font-size:15px}
 @media(max-width:860px){.stage{grid-template-columns:minmax(0,1fr)}.notes{columns:1}}
-@media(max-width:560px){body{font-size:16px}table{font-size:14px}td.grow{width:30%}td.grow i{display:none}td.grow .track{justify-content:flex-end}#yr{font-size:32px}.time{gap:10px}}
+@media(max-width:560px){h1{font-size:27px}body{font-size:16px}table{font-size:14px}td.grow{width:30%}td.grow i{display:none}td.grow .track{justify-content:flex-end}#yr{font-size:32px}.time{gap:10px}}
 @media(max-width:385px){table{font-size:13px}th,td{padding-right:5px}}
 </style></head><body><main>
-<div class="sea"><div class="wide">
 <h1 id="head">How HDB resale prices have grown</h1>
 <p id="lede"></p>
 <div class="controls">
@@ -64,9 +63,9 @@ tr.on td{font-weight:600}tr.on button{font-weight:600;color:var(--pick)}td.grow{
 <div class="pair" id="pair"></div>
 <svg id="line" role="img"></svg><p class="soft" id="cap" style="margin:8px 0 0"></p><a id="go" target="_parent" hidden></a>
 </section></div>
-</div></div><div class="wide">
-<section class="row"><h2 id="typesHead"></h2><p class="soft" id="typesSub"></p><div class="bars" id="types"></div></section>
-<div class="folds"><details><summary id="tabHead"></summary><p class="soft">Growth compares the same flats. Choose a town to see its history above.</p><table><thead><tr><th>Town</th><th class="n" id="cA"></th><th class="n" id="cB"></th><th id="cG"></th></tr></thead><tbody id="rows"></tbody></table></details>
+
+<div class="folds"><details><summary id="typesHead"></summary><p class="soft" id="typesSub"></p><div class="bars" id="types"></div></details>
+<details><summary id="tabHead"></summary><p class="soft">Growth compares the same flats. Choose a town to see its history above.</p><table><thead><tr><th>Town</th><th class="n" id="cA"></th><th class="n" id="cB"></th><th id="cG"></th></tr></thead><tbody id="rows"></tbody></table></details>
 <details><summary>How to read this</summary><div class="notes">
 <p><b>Growth compares the same flats.</b> It looks at sales in the same block and flat type over time, and adjusts for floor and size. A plain average would also jump when many newer or bigger flats are sold in one year.</p>
 <p><b>It includes flats getting older.</b> Growth is what an owner in that block saw. Towns with older flats can look slower partly because their leases are running down.</p>
@@ -74,7 +73,7 @@ tr.on td{font-weight:600}tr.on button{font-weight:600;color:var(--pick)}td.grow{
 <p><b>Dots are blocks.</b> Each appears in the year its lease began and takes its town's colour, not its own price. Only blocks that have had a resale are in the data, and a few demolished ones have no location.</p>
 <p><b>Grey means too few sales:</b> fewer than 20 of that flat type in one of the years. One-room and multi-generation flats are left out.</p>
 <p><b>Sources.</b> <span id="src"></span></p>
-</div></details></div></div>
+</div></details></div>
 </main>
 <script src="data.js"></script>
 <script>{
