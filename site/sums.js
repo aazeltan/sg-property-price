@@ -13,16 +13,15 @@ export function between(xs, ys, x) {
 }
 
 /** Price, reasons and outlook of one flat: PriceService.value. `flat` is a stored record. */
-export function valueOf(flat, floor, area, common, live = null) {
+export function valueOf(flat, floor, area, common) {
   // Streets and towns say where their floor bands start; blocks use HDB's bands of 3
   const band = flat.bands[flat.starts ? flat.starts.findLastIndex((f) => f <= floor) : Math.ceil(floor / 3) - 1];
   const at = (key) => 100 * between(flat.sizes, band[key], area);
-  const price = live?.price ?? { price: at('price'), low: at('low'), high: at('high') };
-  let [average, ...effects] = band.why.map((x) => 100 * x);
-  let reasons = Object.fromEntries(common.reasons.slice(1).map((name, i) => [name, effects[i]]));
+  const price = { price: at('price'), low: at('low'), high: at('high') };
+  const [average, ...effects] = band.why.map((x) => 100 * x);
+  const reasons = Object.fromEntries(common.reasons.slice(1).map((name, i) => [name, effects[i]]));
   // Reasons are stored for the median size. Only the size differs here, so the rest of the gap belongs to it
   reasons['Size and flat type'] += price.price - average - add(effects);
-  if (live) [average, reasons] = [live.average_flat, live.reasons]; // from the model just now, for this exact size
   const lease = band.lease ?? flat.lease;
   const outlook = outlookOf(price, lease, band.ageing ?? flat.ageing, common.outlook);
   return {

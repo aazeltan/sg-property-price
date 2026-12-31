@@ -70,11 +70,11 @@ notebook**: clean code, tests, a deployed app, automated retraining.
   app. Every price is stored in advance by `build_site.py` (about 30 minutes; `--towns SERANGOON` for a quick try). Run it after every retrain
   and whenever a price, outlook, scenario or calculator number changes in Python. The sums in `site/sums.js` repeat `profit.py`, `outlook.py` and `service.py`:
   change both, `tests/test_site.py` compares them. Page wording is also repeated in `site/app.js` and `streamlit_app.py`.
-  The home page (what it is, how it was made) is plain HTML in `site/index.html`: update its scores and sales count after a retrain, a test checks the scores.
-  Listings are the one live part: `api/live.py`, a Vercel function. Its libraries are in `api/pyproject.toml` and must stay under 225 MB with the model
-  (the docs say 500, their build tool says 225): no pyarrow, scikit-learn or SciPy in anything `service.py` needs to predict. vercel.com is blocked here, but
-  `npm i vercel`, a made-up `.vercel/project.json` and `vercel build --yes --token x` run the real build offline: do that after changing dependencies.
-  Then test `/api/live` on the real site: Vercel's servers lack system libraries that this machine has (`api/lib` holds OpenMP for that reason).
+  Redesigned 31 Dec 2026: four pages (Price, Profit, Map, About), the tool itself is the first screen, extras are folded away. The owner asked for easier, more
+  interactive and fewer extras, so think twice before adding a section. The chosen flat is in the address (`#price/684B_CHOA_CHU_KANG_CRESCENT/4_ROOM/7/90`): keep old links working.
+  The About page is plain HTML in `site/index.html`: update its scores and sales count after a retrain, a test checks the scores.
+  Pasting a listing was removed from this site (Dec 2026, owner's request) and stays in the Streamlit app only, so the site needs no server.
+  The map page is `src/sgprice/web/price_map.html`; `site/map` and `data/processed/price_map` hold copies, a test checks they match.
   `site/data` adds a few MB to git per rebuild.
 - The host swaps files under a running app, so anything cached in `streamlit_app.py` must be keyed on `version()`.
 - Say "median", not "typical", in anything the user sees.
@@ -95,7 +95,7 @@ notebook**: clean code, tests, a deployed app, automated retraining.
   `reports/real_index.json`, which must stay committed. The Plus/Prime discount is a slider, not an estimate.
 
 ## Goal (agreed Dec 2026)
-Describe a flat or paste a listing, and get: today's price with a range, a 5 and
+Describe a flat, and get: today's price with a range, a 5 and
 10 year outlook, and the reasons. Plus an interactive map and price history.
 
 ## Roadmap

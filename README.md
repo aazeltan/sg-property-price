@@ -2,10 +2,10 @@
 
 **[Open the website](https://sg-property-price.vercel.app)** (opens at once) · [Streamlit version](https://singapore-property-prices.streamlit.app/) (may take a minute to wake)
 
-Pick a Singapore HDB flat, or paste a listing, and get today's price with a likely range, the reasons
+Pick a Singapore HDB flat and get today's price with a likely range, the reasons
 behind it, and a 5 and 10 year outlook. Built on 993,585 resale transactions from 1990 to 2026.
 
-![The app pricing a 4 room flat, with a range and the reasons in dollars](docs/app.png)
+![The website pricing a 4 room flat, with a range and the reasons in dollars](docs/app.png)
 
 ## Results
 
@@ -29,7 +29,7 @@ Near-identical flats differ by about 3.4%, so even a perfect model would be off 
   Already bought? Give the year to see your costs so far, using the tax rules of that year.
 - **Outlook:** weak, middle and strong cases for 5 and 10 years, checked against every starting year since 2001.
 - **What if policies change:** replays of real periods, such as the 2013 cooling measures. Scenarios, not forecasts.
-- **Paste a listing:** fills in the form, asks about anything missing, and compares the asking price. Uses Claude when a
+- **Paste a listing (Streamlit version only):** fills in the form, asks about anything missing, and compares the asking price. Uses Claude when a
   key is set, otherwise text patterns. The Claude version has not been scored yet.
 - **Price history map:** growth by town and flat type since 1990, comparing the same flats over time.
 
@@ -48,8 +48,6 @@ flowchart LR
     F --> I[build_site.py: every price in advance]
     I --> J[Instant website]
     F --> H[Web service: FastAPI]
-    F --> K[Live listing reader: Vercel function]
-    K --> J
 ```
 
 Choices, tests and limits are explained in **[how it works](docs/how-it-works.md)**.
@@ -63,7 +61,7 @@ python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 streamlit run streamlit_app.py    # the web page
 uvicorn api:app                   # the web service, docs at /docs
-python -m http.server -d site     # the instant website, on http://localhost:8000 (without pasted listings)
+python -m http.server -d site     # the instant website, on http://localhost:8000
 python -m pytest                  # the tests
 ```
 
@@ -96,7 +94,6 @@ src/sgprice/scenarios.py what-if replays of past policy periods
 src/sgprice/profit.py   stamp duty, loan and the sale price needed for a profit
 streamlit_app.py        the web page
 api.py                  the web service
-api/live.py             reads and prices pasted listings on the instant website
 build_site.py           works out every price in advance for the instant website
 src/sgprice/site.py     what goes into those files
 site/                   the instant website: page, sums in JavaScript, and data

@@ -1,37 +1,37 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <title>HDB price history map</title>
-<meta name="claude:search" content="Interactive map of Singapore HDB resale prices from 1990 to today. Move a year slider, pick a flat type and compare towns by median price or by growth of the same flats, with or without inflation. White page with an island map made of blue dots, one per block, plus line and bar charts for the chosen town.">
+<meta name="claude:search" content="Interactive map of Singapore HDB resale prices from 1990 to today. Move a year slider, pick a flat type and compare towns by median price or by growth of the same flats, with or without inflation. A pale blue sea with a white island made of blue dots, one per block, plus line and bar charts for the chosen town.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,400;7..72,600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#fff,#0f1217);--ink:light-dark(#10131a,#eceef2);--soft:light-dark(#5b616c,#a2a9b5);--line:light-dark(#dfe2e7,#2b313b);--land:light-dark(#eceef1,#1c222b);--none:light-dark(#b9bec7,#4b5361);--data:light-dark(#0b4f8a,#6aabf1);--pick:light-dark(#c1121f,#ff6b72);--field:light-dark(#fff,#171c24)}
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0d141c);--sea:light-dark(#9fd8f2,#12263d);--ink:light-dark(#10222e,#eef3f6);--soft:light-dark(#526370,#a5b3be);--line:light-dark(#dde4e8,#28343f);--land:light-dark(#fff,#0b121a);--none:light-dark(#84939d,#6b7a86);--data:light-dark(#0b63b0,#6ab4f5);--pick:light-dark(#b52d17,#ff7d66);--field:light-dark(#fff,#17212b)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
-*{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 Literata,Georgia,serif;overflow-x:clip}
-main{max-width:1240px;margin:auto;padding:clamp(24px,4vw,48px) max(16px,3vw)}
-h1{font-size:clamp(32px,4.6vw,50px);line-height:1.06;font-weight:600;margin:0 0 12px;max-width:27ch;text-wrap:balance}
-h2{font-size:26px;line-height:1.15;font-weight:600;margin:0 0 6px}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 Overpass,"Segoe UI",system-ui,sans-serif;overflow-x:clip}
+.wide{max-width:1180px;margin-inline:auto;padding-inline:max(16px,3vw)}.sea{background:var(--sea);padding-block:clamp(24px,3.4vw,44px)}.side{background:var(--field);border-radius:10px;padding:20px 22px}.side a{display:inline-grid;place-items:center;min-height:44px;padding:4px 16px;border-radius:8px;background:var(--ink);color:var(--bg);font-weight:600;font-size:16px;text-decoration:none;margin-top:14px}details{border-top:1px solid var(--line);padding:8px 0}details:last-of-type{border-bottom:1px solid var(--line)}summary{cursor:pointer;padding:8px 0;font-weight:600}.folds{margin-top:36px}
+h1{font-size:clamp(32px,4.2vw,50px);line-height:1.05;font-weight:800;margin:0 0 12px;max-width:27ch;text-wrap:balance}
+h2{font-size:24px;line-height:1.2;font-weight:800;margin:0 0 6px}
 p{margin:0 0 14px;max-width:68ch}.soft{color:var(--soft);font-size:15px}
 .controls{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:end;margin:22px 0 14px}
-.controls label,.controls .lab{display:grid;gap:4px;font-size:14px;color:var(--soft)}
-select,button{font:16px/1.2 Literata,Georgia,serif;color:var(--ink);background:var(--field);border:1px solid var(--none);border-radius:4px;min-height:44px;padding:0 12px}
+.controls label,.controls .lab{display:grid;gap:4px;font-size:15px;font-weight:600}
+select,button{font:16px/1.2 Overpass,"Segoe UI",system-ui,sans-serif;color:var(--ink);background:var(--field);border:1px solid var(--none);border-radius:8px;min-height:44px;padding:0 12px}
 button{cursor:pointer}:focus-visible{outline:3px solid var(--pick);outline-offset:2px}
-.seg{display:flex}.seg button:first-child{border-radius:4px 0 0 4px;border-right:0}.seg button:last-child{border-radius:0 4px 4px 0}
+.seg{display:flex}.seg button:first-child{border-radius:8px 0 0 8px;border-right:0}.seg button:last-child{border-radius:0 8px 8px 0}
 button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
-.controls .check{display:flex;align-items:center;gap:8px;min-height:44px;font-size:16px;color:var(--ink)}
+.controls .check{display:flex;align-items:center;gap:8px;min-height:44px;font-size:16px;font-weight:400}
 input[type=checkbox]{width:20px;height:20px;accent-color:var(--data)}
 .stage{display:grid;grid-template-columns:minmax(0,1.75fr) minmax(0,1fr);gap:32px;align-items:start}
 #map{position:relative;touch-action:manipulation}#map canvas,#map svg{display:block;width:100%}#map svg{position:absolute;inset:0;height:100%;pointer-events:none}
-#map text{font-size:13px;fill:var(--ink);stroke:var(--bg);stroke-width:4px;paint-order:stroke;stroke-linejoin:round;text-anchor:middle}
+#map text{font-size:13px;fill:var(--ink);stroke:var(--land);stroke-width:4px;paint-order:stroke;stroke-linejoin:round;text-anchor:middle}
 #map text.on{font-weight:600;font-size:15px;fill:var(--pick)}
 .time{display:grid;grid-template-columns:auto auto 1fr;gap:16px;align-items:center;margin-top:8px}
-#yr{font-size:40px;line-height:1;font-weight:600;min-width:2.4em}#year{width:100%;height:44px;accent-color:var(--data)}
-.key{display:grid;gap:4px;max-width:420px;margin-top:10px;font-size:14px;color:var(--soft)}
+#yr{font-size:44px;line-height:1;font-weight:800;min-width:2.4em}#year{width:100%;height:44px;accent-color:var(--data)}
+.key{display:grid;gap:4px;max-width:420px;margin-top:10px;font-size:15px}
 .key i{height:12px;border-radius:2px;display:block}.key div{display:flex;justify-content:space-between}
-.big{font-size:44px;line-height:1.05;font-weight:600}.pair{display:flex;flex-wrap:wrap;gap:16px 32px;margin:12px 0 18px}.pair span{display:block;font-size:14px;color:var(--soft)}
+.big{font-size:44px;line-height:1.05;font-weight:800}.pair{display:flex;flex-wrap:wrap;gap:16px 32px;margin:12px 0 18px}.pair span{display:block;font-size:14px;color:var(--soft)}
 #line{display:block;width:100%;height:230px;overflow:visible}#line text{font-size:13px;fill:var(--soft)}#line .name{fill:var(--ink)}
-.row{border-top:1px solid var(--line);margin-top:44px;padding-top:26px}
+.row{margin-top:34px}
 .bars{display:grid;gap:8px;margin-top:14px}.bars div{display:grid;grid-template-columns:7.5em minmax(0,1fr);gap:12px;align-items:center;font-size:15px}
 .track{display:flex;align-items:center;gap:8px}.track i{display:block;height:12px;background:var(--data);border-radius:0 3px 3px 0;flex:none;min-width:1px}.track b{font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}
 .track i.neg{background:var(--pick)}
@@ -44,6 +44,7 @@ tr.on td{font-weight:600}tr.on button{font-weight:600;color:var(--pick)}td.grow{
 @media(max-width:560px){body{font-size:16px}table{font-size:14px}td.grow{width:30%}td.grow i{display:none}td.grow .track{justify-content:flex-end}#yr{font-size:32px}.time{gap:10px}}
 @media(max-width:385px){table{font-size:13px}th,td{padding-right:5px}}
 </style></head><body><main>
+<div class="sea"><div class="wide">
 <h1 id="head">How HDB resale prices have grown</h1>
 <p id="lede"></p>
 <div class="controls">
@@ -58,21 +59,22 @@ tr.on td{font-weight:600}tr.on button{font-weight:600;color:var(--pick)}td.grow{
 <div class="time"><button id="play">Play</button><span id="yr"></span><input type="range" id="year" aria-label="Year"></div>
 <div class="key" id="key"></div>
 </section>
-<section aria-live="polite">
+<section class="side" aria-live="polite">
 <h2 id="town"></h2><p class="soft" id="sub"></p>
 <div class="pair" id="pair"></div>
-<svg id="line" role="img"></svg><p class="soft" id="cap" style="margin-top:8px"></p>
+<svg id="line" role="img"></svg><p class="soft" id="cap" style="margin:8px 0 0"></p><a id="go" target="_parent" hidden></a>
 </section></div>
+</div></div><div class="wide">
 <section class="row"><h2 id="typesHead"></h2><p class="soft" id="typesSub"></p><div class="bars" id="types"></div></section>
-<section class="row"><h2 id="tabHead"></h2><p class="soft">Growth compares the same flats. Choose a town to see its history above.</p><table><thead><tr><th>Town</th><th class="n" id="cA"></th><th class="n" id="cB"></th><th id="cG"></th></tr></thead><tbody id="rows"></tbody></table></section>
-<section class="row"><h2>How to read this</h2><div class="notes">
+<div class="folds"><details><summary id="tabHead"></summary><p class="soft">Growth compares the same flats. Choose a town to see its history above.</p><table><thead><tr><th>Town</th><th class="n" id="cA"></th><th class="n" id="cB"></th><th id="cG"></th></tr></thead><tbody id="rows"></tbody></table></details>
+<details><summary>How to read this</summary><div class="notes">
 <p><b>Growth compares the same flats.</b> It looks at sales in the same block and flat type over time, and adjusts for floor and size. A plain average would also jump when many newer or bigger flats are sold in one year.</p>
 <p><b>It includes flats getting older.</b> Growth is what an owner in that block saw. Towns with older flats can look slower partly because their leases are running down.</p>
 <p><b>Median price is the middle sale</b> that year: half sold for more, half for less. It is not adjusted for anything. So it can move differently from growth.</p>
 <p><b>Dots are blocks.</b> Each appears in the year its lease began and takes its town's colour, not its own price. Only blocks that have had a resale are in the data, and a few demolished ones have no location.</p>
 <p><b>Grey means too few sales:</b> fewer than 20 of that flat type in one of the years. One-room and multi-generation flats are left out.</p>
 <p><b>Sources.</b> <span id="src"></span></p>
-</div></section>
+</div></details></div></div>
 </main>
 <script src="data.js"></script>
 <script>{
@@ -159,7 +161,7 @@ function draw(){
   $('typesHead').textContent=st.mode==='grow'?`Growth by flat type in ${st.town===ALL?'Singapore':where}`:`Price by flat type in ${st.town===ALL?'Singapore':where}`;
   $('typesSub').textContent=st.mode==='grow'?`Same flats, ${by} to ${y}${st.real?', inflation removed':''}`:`Median sale in ${y}${st.real?`, in ${Y[last]} dollars`:''}`;
   $('types').innerHTML=tv.map(([f,v])=>`<div><span>${typeName(f)}</span><span class="track">${bar(v,tm)}</span></div>`).join('');
-  $('tabHead').textContent=`Every town, ${T.toLowerCase()}`;$('cA').textContent=by+' price';$('cB').textContent=y+' price';$('cG').textContent='Growth';
+  $('tabHead').textContent=`Compare every town, ${T.toLowerCase()}`;const go=$('go');go.hidden=st.town===ALL||!location.pathname.includes('/map/');go.textContent=`Price a flat in ${where}`;go.href=`../#price/${encodeURIComponent(`${st.town} (WHOLE TOWN)`.replace(/ /g,'_'))}/${st.type.replace(' ','_')}`;$('cA').textContent=by+' price';$('cB').textContent=y+' price';$('cG').textContent='Growth';
   const rows=D.towns.map(t=>[t,growth(t),price(t,st.year),price(t,st.base)]),key=st.mode==='grow'?1:2;rows.sort((a,b)=>(b[key]??-9)-(a[key]??-9));const gm=Math.max(...rows.map(r=>Math.abs(r[1]??0)),.001);
   const gb=v=>v==null?'<span class="soft">Too few sales</span>':`<i class="${v<0?'neg':''}" style="width:${Math.abs(v)/gm*68}%"></i><b>${pct(v)}</b>`;
   $('rows').innerHTML=rows.map(([t,g,b,a])=>`<tr class="${t===st.town?'on':''}"><td><button data-t="${t}">${nice(t)}</button></td><td class="n">${money(a)}</td><td class="n">${money(b)}</td><td class="grow"><span class="track">${gb(g)}</span></td></tr>`).join('');
@@ -168,7 +170,7 @@ const set=o=>{Object.assign(st,o);if(st.year<=st.base){if('base'in o)st.year=Mat
 // headline numbers come from the data, for all flats, 1990 to now
 {const c=cell(ALL,'ALL TYPES'),f=c.index[last]/c.index[0],m=c.price[last]/c.price[0],i=D.cpi[last]/D.cpi[0];
 $('head').textContent=`The same HDB flats cost ${f.toFixed(0)} times what they did in ${Y[0]}`;
-$('lede').textContent=`Everyday prices rose only ${i.toFixed(1)} times over the same period. Pick a year, a flat type or a town to see where and when the growth happened.`;
+$('lede').textContent=`Everyday prices rose only ${i.toFixed(1)} times over the same period. Press a town, drag the year or press Play.`;
 $('src').textContent=`${D.sales.toLocaleString()} HDB resale records, January 1990 to ${D.lastMonth}, plus the consumer price index and planning area outlines, all from data.gov.sg. Block locations are from OneMap.`}
 $('type').innerHTML=D.types.map(t=>`<option value="${t}">${typeName(t)}</option>`).join('');
 $('base').innerHTML=Y.slice(0,-1).map((y,i)=>`<option value="${i}">${y}</option>`).join('');

@@ -1,8 +1,4 @@
-# Vercel needs the finished page, and for pasted listings the model and the code that runs it
+# Vercel only needs the finished page
 /*
 !/site
 !/vercel.json
-!/api
-!/src
-!/models
-!/reports

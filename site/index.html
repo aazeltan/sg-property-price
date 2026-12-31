@@ -1,67 +1,64 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <title>What is this HDB flat worth?</title>
-<meta name="description" content="Pick a Singapore HDB resale flat and see its price today, the reasons behind it, a 5 and 10 year outlook, and what to sell it for.">
+<meta name="description" content="Pick a Singapore HDB resale flat and see its price today, why, what it could be worth in 10 years, and what to sell it for.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta property="og:title" content="What is this HDB flat worth?">
-<meta property="og:description" content="Price today with reasons, a 5 and 10 year outlook, and a profit calculator, from 993,585 resale transactions.">
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M5 30V8h13v22M18 30V14h9v16M9 13h5M9 18h5M9 23h5' fill='none' stroke='%231f66b5' stroke-width='3'/></svg>">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,400;7..72,600&display=swap" media="print" onload="this.media='all'">
+<meta property="og:description" content="Price any Singapore HDB resale flat, see why, and look 10 years ahead. Built on 993,585 real sales.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%239fd8f2'/><path fill='%23e2492f' d='M7 6h6v26H7z'/><path fill='%23fff' d='M13 6h12v26H13z'/><path fill='%2310222e' d='M15 9h3v3h-3zm5 0h3v3h-3zm-5 6h3v3h-3zm5 0h3v3h-3zm-5 6h3v3h-3zm5 0h3v3h-3z'/></svg>">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap" media="print" onload="this.media='all'">
 <link rel="stylesheet" href="style.css">
 <link rel="modulepreload" href="sums.js">
 <link rel="preload" href="data/index.json" as="fetch" crossorigin>
-</head><body><main>
-<h1>What is this HDB flat worth?</h1>
-<nav role="tablist" aria-label="Sections">
-<a role="tab" id="tab-home" href="#home" aria-controls="home" aria-selected="true">Home</a>
-<a role="tab" id="tab-price" href="#price" aria-controls="price">Price a flat</a>
-<a role="tab" id="tab-calculator" href="#calculator" aria-controls="calculator">Profit calculator</a>
-<a role="tab" id="tab-listing" href="#listing" aria-controls="listing">Paste a listing</a>
-<a role="tab" id="tab-map" href="#map" aria-controls="map">Price history map</a>
-<a role="tab" id="tab-accuracy" href="#accuracy" aria-controls="accuracy">How accurate is it?</a>
-</nav>
-<section role="tabpanel" id="home" aria-labelledby="tab-home">
-<p class="lead">Most people in Singapore live in HDB flats, the public housing that owners can later resell. This site estimates what a flat would sell for today, shows the reasons in dollars, and gives a range for the next 5 and 10 years.</p>
-<p class="go"><a class="main" href="#price">Price a flat</a> <a href="#calculator">Work out a profit</a></p>
-
-<h3>What you can do here</h3>
-<dl class="what">
-<div><dt><a href="#price">Price a flat</a></dt><dd>Pick a block, a street or a whole town. You get a price, a likely range, what pushes it up or down, and past sales there.</dd></div>
-<div><dt><a href="#calculator">Work out a profit</a></dt><dd>See what you must sell for to get your money back after stamp duty, loan interest and fees. It works for a flat you already own too.</dd></div>
-<div><dt><a href="#listing">Paste a listing</a></dt><dd>Drop in the text of an ad. It picks out the block, floor, size and asking price, asks about anything missing, and says if the price looks high or low.</dd></div>
-<div><dt><a href="#map">See how prices grew</a></dt><dd>A map of every town since 1990, comparing the same kinds of flats over time.</dd></div>
-<div><dt><a href="#accuracy">Check how good it is</a></dt><dd>How far off the estimates were on real sales, and what the model cannot see.</dd></div>
-</dl>
-
-<h3>How it was made</h3>
-<ol class="steps">
-<li><b>Collect the sales.</b> HDB publishes its resale records. I used 993,585 of them, from 1990 to 2026.</li>
-<li><b>Add what affects price.</b> I located every block still standing, measured the distance to the nearest MRT station open at the time, and worked out the years of lease left.</li>
-<li><b>Train a model.</b> It builds many small decision trees, each one correcting the mistakes of those before it. The tool is called LightGBM.</li>
-<li><b>Test it fairly.</b> I priced every 2026 sale using only sales from before it, then compared the estimates with the real prices.</li>
-<li><b>Explain each price.</b> A method called SHAP splits every estimate into dollar amounts, such as how much the floor or the lease adds.</li>
-<li><b>Make it open instantly.</b> The prices are worked out in advance and stored, so there is no server to wait for. Only pasted listings are priced live by the model.</li>
-</ol>
-
-<h3>How close it gets</h3>
-<p>Average error on 25,316 sales in 2026.</p>
-<div class="bars">
+</head><body>
+<header><a class="name" href="#price">HDB flat prices</a>
+<nav aria-label="Pages">
+<a id="tab-price" href="#price">Price</a>
+<a id="tab-profit" href="#profit">Profit</a>
+<a id="tab-map" href="#map">Map</a>
+<a id="tab-about" href="#about">About</a>
+</nav></header>
+<main>
+<section id="price">
+<div class="band sky"><div class="wide hero">
+<div class="ask">
+<h1>What is this flat worth?</h1>
+<p>An estimate for any resale flat in Singapore’s public housing, learned from real sales.</p>
+<div id="find"></div>
+<div id="choices"></div>
+</div>
+<div class="told" id="told" aria-live="polite"><p>Loading prices…</p></div>
+<div class="picture" id="picture"></div>
+</div></div>
+<div class="wide" id="more"></div>
+</section>
+<section id="profit" hidden><p class="wide">Loading prices…</p></section>
+<section id="map" hidden></section>
+<section id="about" hidden>
+<div class="band leaf"><div class="wide split">
+<div><h1>About 3.6% off the real price, on average</h1>
+<p>I priced every one of the 25,316 sales in 2026 using only earlier sales, then compared. A personal project by one person, with <a href="https://github.com/aazeltan/sg-property-price">all the code on GitHub</a>.</p></div>
+<div class="panel"><h2>Average error</h2><div class="bars">
 <div><span>This model</span><div class="bar"><i style="width:32.5%"></i><b style="left:calc(32.5% + 8px)">3.55%</b></div></div>
 <div><span>Recent sales in the same block</span><div class="bar"><i class="plain" style="width:50.3%"></i><b style="left:calc(50.3% + 8px)">5.50%</b></div></div>
 <div><span>Simple linear model</span><div class="bar"><i class="plain" style="width:70%"></i><b style="left:calc(70% + 8px)">7.65%</b></div></div>
+</div></div>
+</div></div>
+<div class="wide">
+<h2>How it works</h2>
+<ol class="steps">
+<li><b>Collect</b> 993,585 resale records from HDB, from 1990 to 2026.</li>
+<li><b>Add</b> each block’s location, its nearest MRT station at the time, and the years of lease left.</li>
+<li><b>Learn</b> from sales since 2017 with LightGBM, which combines many small decision trees.</li>
+<li><b>Explain</b> each price in dollars with SHAP, a method that splits an estimate into its causes in the model.</li>
+</ol>
+<div id="record"></div>
+<h2>What it can’t see</h2>
+<p>Renovation, the view, the exact floor (HDB only publishes groups of 3) and how urgent the sale is. The outlook doesn’t know about future rule changes. Treat every price as a starting point.</p>
 </div>
-<p>It cannot see renovation, the view or the exact floor, so treat a price as a starting point.</p>
-<p>The code and the full write-up are <a href="https://github.com/aazeltan/sg-property-price">on GitHub</a>.</p>
 </section>
-<section role="tabpanel" id="price" aria-labelledby="tab-price" hidden><p class="soft">Loading prices…</p></section>
-<section role="tabpanel" id="calculator" aria-labelledby="tab-calculator" hidden><p class="soft">Loading prices…</p></section>
-<section role="tabpanel" id="listing" aria-labelledby="tab-listing" hidden><p class="soft">Loading prices…</p></section>
-<section role="tabpanel" id="map" aria-labelledby="tab-map" hidden></section>
-<section role="tabpanel" id="accuracy" aria-labelledby="tab-accuracy" hidden><p class="soft">Loading results…</p></section>
-<footer>
-<p>A personal project, not financial advice. Data: HDB, SingStat, URA and OneMap. <a href="https://github.com/aazeltan/sg-property-price">Code on GitHub</a></p>
-</footer>
 </main>
+<footer class="wide"><p>A personal project, not financial advice. Data: HDB, SingStat, URA and OneMap. <a href="https://github.com/aazeltan/sg-property-price">Code on GitHub</a></p></footer>
 <noscript>Pricing a flat needs JavaScript.</noscript>
 <script type="module" src="app.js"></script>
 </body></html>

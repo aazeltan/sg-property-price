@@ -1,11 +1,13 @@
-// The page: forms, tables and charts. All sums live in sums.js, all numbers in data/.
+// The page: forms, pictures and charts. All sums live in sums.js, all numbers in data/.
 import { byYearAndRate, ifSoldFor, outlookAt, search, soFar, target, valueOf, yearly } from './sums.js';
 
 const $ = (id) => document.getElementById(id);
 const START = { name: '684B CHOA CHU KANG CRESCENT', type: '4 ROOM' }; // shown first, so the page is never empty
+const EXAMPLES = [['1D CANTONMENT ROAD', 'The Pinnacle'], ['ANG MO KIO AVENUE 3 (ANY BLOCK)', 'Ang Mo Kio Ave 3'], ['BISHAN (WHOLE TOWN)', 'All of Bishan']];
 const PLACE_ERROR = { street: 5, town: 9 };
 const PLACE_ERROR_LEASE_KNOWN = { street: 4, town: 5 }; // average errors in %, on 300 sales from Oct to Dec 2025
-const SALES_SHOWN = 300;
+const DOTS = 300; // a town has thousands of sales: enough dots to see the pattern
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 /** Make an element. Text always goes in as text, never as HTML. */
 function el(tag, attrs = {}, ...children) {
@@ -35,6 +37,8 @@ function table(head, rows, classes = []) {
     head && el('thead', {}, el('tr', {}, head.map((h) => el('th', { scope: 'col' }, h)))),
     el('tbody', {}, rows.map(([name, ...cells], i) => el('tr', { class: classes[i] }, el('th', { scope: 'row' }, name), cells.map((c) => el('td', {}, c)))))));
 }
+
+const dateOf = (month) => `${MONTHS[month % 12]} ${2017 + Math.floor(month / 12)}`;
 
 // ---------- data ----------
 const files = new Map();
@@ -102,10 +106,10 @@ function segments(names, chosen, change) {
 }
 
 /** The search box. Calls change(place), or change(null) when emptied. */
-function finder(label, change, hint) {
+function finder(label, change) {
   const id = `f${++made}`;
   const input = el('input', { id, type: 'text', role: 'combobox', autocomplete: 'off', spellcheck: 'false', 'aria-autocomplete': 'list',
-    'aria-expanded': 'false', 'aria-controls': `${id}-list`, 'aria-describedby': hint ? `${id}-hint` : null, placeholder: 'Type a block, a street or a town' });
+    'aria-expanded': 'false', 'aria-controls': `${id}-list`, placeholder: 'Block, street or town' });
   const list = el('ul', { id: `${id}-list`, class: 'list', role: 'listbox', 'aria-label': label, hidden: true });
   let found = [];
   let at = 0;
@@ -156,66 +160,19 @@ function finder(label, change, hint) {
       if (found.length) pick(found[at]);
     } else if (e.key === 'Escape') show(chosen);
   });
-  return { node: el('div', {}, el('div', { class: 'find' }, el('label', { for: id }, label), input, list), hint && el('p', { class: 'soft hint', id: `${id}-hint` }, hint)), show };
+  return { node: el('div', { class: 'find' }, el('label', { for: id }, label), input, list), show };
 }
 
-/** Search box, flat type, floor and size. Calls change(flat), or change(null) when there is none. */
-function flatForm(label, change, hint = null, anySize = false) {
-  const extra = el('div', { class: 'grid flat' });
-  const status = el('div', { 'aria-live': 'polite' });
-  let current = 0; // ignore answers that arrive after another choice
-  let last = null;
-  const search_ = finder(label, (place) => choose(place), hint);
+/** Replace what is in a box without losing the keyboard's place on a button. */
+function swap(box, ...nodes) {
+  const held = box.contains(document.activeElement) && document.activeElement;
+  box.replaceChildren(...nodes);
+  if (held) [...box.querySelectorAll(held.tagName)].find((x) => (held.type === 'button' ? x.textContent === held.textContent : x.type === held.type))?.focus({ preventScroll: true });
+}
 
-  async function choose(place, wanted = {}) {
-    const turn = ++current;
-    search_.show(place);
-    status.replaceChildren();
-    if (!place) {
-      extra.replaceChildren();
-      last = null;
-      return change(null);
-    }
-    let file;
-    try {
-      file = await load(place.town);
-    } catch {
-      if (turn !== current) return undefined;
-      extra.replaceChildren();
-      last = null;
-      status.replaceChildren(el('p', { class: 'note' }, 'Could not load the prices. Check your connection. ', el('button', { type: 'button', onclick: () => choose(place, wanted) }, 'Try again')));
-      return change(null);
-    }
-    if (turn !== current) return undefined;
-    const types = file.flats[place.name];
-    const names = Object.keys(types).sort();
-    setType(wanted.type in types ? wanted.type : '4 ROOM' in types ? '4 ROOM' : names[0], wanted);
-
-    function setType(type, { floor, area, lease = '' } = {}) {
-      const groups = types[type].by_lease; // streets and towns whose blocks differ in age
-      const record = groups?.[lease] ?? types[type];
-      const top = record.floors;
-      // A listing can give a size not sold here before. The live model can price it, the stored prices cannot
-      const [small, large] = [Math.min(record.sizes[0], anySize && area ? area : Infinity), Math.max(record.sizes[record.sizes.length - 1], anySize && area ? area : 0)];
-      const flat = { place, type, record, file, lease: record === types[type] ? '' : lease, floor: Math.min(top, floor ?? Math.max(1, Math.floor(top / 2))), area: Math.min(large, Math.max(small, area ?? record.usual)), notes: record.notes.map((n) => file.notes[n]) };
-      const sqm = (x) => `${Math.round(x)} sqm`;
-      const update = () => {
-        last = flat;
-        change({ ...flat, value: valueOf(flat.record, flat.floor, flat.area, common) });
-      };
-      extra.replaceChildren(
-        select('Flat type', names, type, (t) => setType(t), sentence),
-        groups ? select('Years of lease left', ['', ...Object.keys(groups)], flat.lease, (x) => setType(type, { floor: flat.floor, lease: x }), leaseName)
-          : el('p', { class: 'lab' }, 'Years of lease left', el('br'), place.kind === 'block' ? [b(String(Math.round(record.lease))), ' (fixed for this block)'] : b(leaseName(leaseGroup(record.bands[0].lease)))),
-        top > 1 ? slider(`Floor (1 to ${top})`, { min: 1, max: top, value: flat.floor }, (x) => { flat.floor = x; update(); }) : el('p', { class: 'lab' }, 'Floor 1'),
-        large - small >= 1 ? slider(`Size (${Math.round(small)} to ${Math.round(large)} sqm)`, { min: small, max: large, value: flat.area, show: sqm }, (x) => { flat.area = x; update(); })
-          : el('p', { class: 'lab' }, 'Size', el('br'), b(sqm(flat.area))),
-      );
-      update();
-    }
-    return undefined;
-  }
-  return { node: el('div', {}, search_.node, extra, status), choose, latest: () => last };
+function check(label, on, change) {
+  const box = el('input', { type: 'checkbox', checked: on, onchange: () => change(box.checked) });
+  return el('label', { class: 'check' }, box, label);
 }
 
 const leaseGroup = (years) => String(Math.floor(years / 10) * 10);
@@ -279,36 +236,16 @@ function endLabels(svg, x, items) {
   }
 }
 
-/** Past sales, then the outlook opening up from today. Months count from Jan 2017. */
-function timeline(value, sales) {
-  const [month, year] = common.month.split(' ');
-  const today = (+year - 2017) * 12 + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'].indexOf(month);
-  const fan = [{ at: today, low: value.price.low, mid: value.price.price, high: value.price.high, name: 'Today' },
-    ...value.outlook.map((o) => ({ at: today + 12 * o.years, low: o.low, mid: o.mid, high: o.high, name: `In ${o.years} years` }))];
-  const end = fan[fan.length - 1];
-  return chart('Past sales since 2017, then the weak, middle and strong outlook for the next 10 years. The table below lists the outlook.', 340, (svg, width, height, tip) => {
-    const step = width < 560 ? 5 : 2;
-    const years = Array.from({ length: 21 }, (_, i) => 2017 + i).filter((v) => (v - 2020) % step === 0 && (v - 2017) * 12 <= end.at);
-    const { x, y } = frame(svg, width, height, [0, end.at], [...fan.flatMap((p) => [p.low, p.high]), ...sales.map((s) => s.price)], years.map((v) => [(v - 2017) * 12, v]), 60);
-    svg.append(el('path', { d: `${path([...fan.map((p) => [x(p.at), y(p.high)]), ...fan.toReversed().map((p) => [x(p.at), y(p.low)])])}Z`, fill: 'var(--up)', opacity: 0.16 }));
-    svg.append(...sales.map((s) => el('circle', { cx: x(s.month), cy: y(s.price), r: 4, fill: 'var(--soft)', opacity: 0.55 })));
-    svg.append(line(fan.map((p) => [x(p.at), y(p.mid)]), true), ...fan.map((p) => dot(x(p.at), y(p.mid))));
-    endLabels(svg, x(end.at), [[y(end.high), 'Strong'], [y(end.mid), 'Middle'], [y(end.low), 'Weak']]);
-    const targets = [
-      ...sales.map((s) => [x(s.month), y(s.price), b(exact(s.price)), `Sold ${dateOf(s.month)}`, title(s.address), `Floors ${s.floor} to ${s.floor + 2}, ${Math.round(s.area)} sqm`]),
-      ...fan.map((p) => [x(p.at), y(p.mid), b(p.name), `Strong ${money(p.high)}`, `Middle ${money(p.mid)}`, `Weak ${money(p.low)}`]),
-    ];
-    svg.addEventListener('pointermove', (e) => {
-      const box = svg.getBoundingClientRect();
-      const [px, py] = [e.clientX - box.left, e.clientY - box.top];
-      const near = targets.map((t) => [Math.hypot(t[0] - px, t[1] - py), t]).reduce((p, q) => (q[0] < p[0] ? q : p));
-      if (near[0] < 28) tip(...near[1]);
-      else tip();
-    });
-    svg.addEventListener('pointerleave', () => tip());
-  });
+/** Let people press or drag on a chart to choose a year. */
+function pickYear(svg, x, first, last, change) {
+  const at = (e) => {
+    const px = e.clientX - svg.getBoundingClientRect().left;
+    const share = (px - x(first)) / (x(last) - x(first));
+    change(Math.min(last, Math.max(first, Math.round(first + share * (last - first)))));
+  };
+  svg.addEventListener('pointerdown', (e) => { at(e); if (e.pointerType === 'mouse') svg.setPointerCapture(e.pointerId); });
+  svg.addEventListener('pointermove', (e) => { if (e.buttons) at(e); });
 }
-const dateOf = (month) => `${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][month % 12]} ${2017 + Math.floor(month / 12)}`;
 
 function reasonBars(reasons) {
   const low = Math.min(0, ...reasons.map((r) => r[1]));
@@ -325,42 +262,116 @@ function reasonBars(reasons) {
   }));
 }
 
-/** The two target prices for every selling year, over the flat's outlook if one was chosen. */
-function targetChart(plan, value) {
-  const rules = common.profit;
-  const first = Math.max(0, rules.min_years - plan.held); // all years here count from now
-  const last = Math.max(first + 10, plan.years - plan.held);
-  const rows = Array.from({ length: last - first + 1 }, (_, i) => {
-    const years = first + i;
-    const t = target({ ...plan, years: plan.held + years }, rules);
-    return { years, back: t.money_back, beat: t.beat_savings, ahead: value && outlookAt(value, years) };
-  });
-  const fan = rows.filter((r) => r.ahead);
-  return chart('Sale price needed for each selling year, to get your money back and to beat savings.', 320, (svg, width, height, tip) => {
-    const every = Math.ceil((last - first) / (width < 560 ? 6 : 12));
-    const { x, y, box } = frame(svg, width, height, [first, last], rows.flatMap((r) => [r.back, r.beat, ...(r.ahead ? [r.ahead.low, r.ahead.high] : [])]),
-      rows.filter((_, i) => i % every === 0).map((r) => [r.years, r.years]), 98);
-    if (fan.length) svg.append(el('path', { d: `${path([...fan.map((r) => [x(r.years), y(r.ahead.high)]), ...fan.toReversed().map((r) => [x(r.years), y(r.ahead.low)])])}Z`, fill: 'var(--soft)', opacity: 0.2 }));
-    const hair = el('line', { y1: box.top, y2: box.bottom, stroke: 'var(--edge)', visibility: 'hidden' });
-    svg.append(hair, line(rows.map((r) => [x(r.years), y(r.back)])), line(rows.map((r) => [x(r.years), y(r.beat)]), true));
-    const now = rows.find((r) => r.years === plan.years - plan.held);
-    svg.append(dot(x(now.years), y(now.back)), dot(x(now.years), y(now.beat)));
-    const end = rows[rows.length - 1];
-    endLabels(svg, x(end.years), [[y(end.back), 'Money back'], [y(end.beat), 'Beat savings']]);
-    svg.addEventListener('pointermove', (e) => {
-      const px = e.clientX - svg.getBoundingClientRect().left;
-      const r = rows.reduce((p, q) => (Math.abs(x(q.years) - px) < Math.abs(x(p.years) - px) ? q : p));
-      hair.setAttribute('x1', x(r.years));
-      hair.setAttribute('x2', x(r.years));
-      hair.setAttribute('visibility', 'visible');
-      tip(x(r.years), y(r.beat), b(r.years ? `In ${plural(r.years)}` : 'Now'), `Money back ${money(r.back)}`, `Beat savings ${money(r.beat)}`,
-        ...(r.ahead ? [`Likely ${money(r.ahead.low)} to ${money(r.ahead.high)}`] : []));
-    });
-    svg.addEventListener('pointerleave', () => { tip(); hair.setAttribute('visibility', 'hidden'); });
-  });
+// ---------- the flat, shared by the Price and Profit pages ----------
+let flat = null; // { place, type, record, file, lease, floor, area, notes, value }
+let finding;
+let turn = 0; // ignore answers that arrive after another choice
+let saving = 0;
+
+const pack = (text) => encodeURIComponent(String(text).replace(/ /g, '_'));
+const unpack = (text) => decodeURIComponent(text).replace(/_/g, ' ');
+
+/** Keep the flat in the address bar, so a link or a refresh brings it back. */
+function saveLink() {
+  clearTimeout(saving); // browsers limit how often this may change, so wait for the slider to stop
+  saving = setTimeout(() => {
+    const [page] = route();
+    if (flat && ['price', 'profit'].includes(page)) history.replaceState(null, '', `#${[page, flat.place.name, flat.type, flat.floor, +flat.area.toFixed(1), flat.lease].filter((x) => x !== '').map(pack).join('/')}`);
+  }, 300);
 }
 
-// ---------- price a flat ----------
+async function choose(place, wanted = {}) {
+  const mine = ++turn;
+  finding.show(place);
+  if (!place) return;
+  let file;
+  try {
+    file = await load(place.town);
+  } catch {
+    if (mine === turn) $('told').replaceChildren(el('p', { class: 'note' }, 'Could not load the prices. Check your connection. '), el('button', { type: 'button', onclick: () => choose(place, wanted) }, 'Try again'));
+    return;
+  }
+  if (mine !== turn) return;
+  const types = file.flats[place.name];
+  setType(place, file, wanted.type in types ? wanted.type : '4 ROOM' in types ? '4 ROOM' : Object.keys(types).sort()[0], wanted);
+}
+
+function setType(place, file, type, { floor, area, lease = '' } = {}) {
+  const all = file.flats[place.name];
+  const groups = all[type].by_lease; // streets and towns whose blocks differ in age
+  const record = groups?.[lease] ?? all[type];
+  const [small, large] = [record.sizes[0], record.sizes[record.sizes.length - 1]];
+  const within = (x, low, high) => Math.min(high, Math.max(low, x));
+  flat = {
+    place, type, record, file, lease: groups?.[lease] ? lease : '', notes: record.notes.map((n) => file.notes[n]),
+    floor: within(Math.round(floor) || Math.max(1, Math.floor(record.floors / 2)), 1, record.floors), area: within(area || record.usual, small, large),
+  };
+  const floors = record.floors > 1 && slider(`Floor (1 to ${record.floors})`, { min: 1, max: record.floors, value: flat.floor }, (x) => setFloor(x));
+  const size = large - small >= 1 && slider('Size', { min: small, max: large, value: flat.area, show: (x) => `${Math.round(x)} sqm` }, (x) => { flat.area = x; update(); });
+  swap($('choices'), ...[
+    segments(Object.keys(all).sort().map(sentence), sentence(type), (t) => setType(place, file, t.toUpperCase(), { floor: flat.floor })),
+    groups && select('Years of lease left', ['', ...Object.keys(groups)], flat.lease, (x) => setType(place, file, type, { floor: flat.floor, lease: x }), leaseName),
+    (floors || size) && el('div', { class: 'pair' }, [floors, size].filter(Boolean)),
+  ].filter(Boolean));
+  const input = floors && floors.querySelector('input');
+  const building = drawBlock(place, record.floors, (x) => { input.value = x; input.dispatchEvent(new Event('input')); });
+  $('picture').replaceChildren(building.node);
+  const setFloor = (x) => { flat.floor = x; building.show(x); update(); };
+  building.show(flat.floor);
+  update(true);
+}
+
+let frameWaiting = 0;
+function update(another = false) {
+  flat.value = valueOf(flat.record, flat.floor, flat.area, common);
+  showPrice();
+  saveLink();
+  cancelAnimationFrame(frameWaiting); // the rest is heavier, so draw it once per frame while a slider moves
+  frameWaiting = requestAnimationFrame(() => { showMore(another); profit.setFlat(); });
+}
+
+/** The block, with as many floors as the real one. Press a floor to choose it. */
+function drawBlock(place, floors, pick) {
+  const [ground, left, side, right] = [560, 64, 60, 400];
+  const tall = Math.min(26, 470 / (floors + 1.5));
+  const deck = Math.max(14, tall * 1.3); // the open ground floor
+  const top = ground - deck - floors * tall;
+  const box = (x, y, width, height, fill, more = {}) => el('rect', { x, y, width, height, fill, ...more });
+  const yOf = (floor) => ground - deck - floor * tall;
+  const front = left + side;
+  const [cols, pane] = [7, (right - front) / 7];
+  const windows = Array.from({ length: floors * cols }, (_, i) => {
+    const [floor, col] = [Math.floor(i / cols) + 1, i % cols];
+    return box(front + col * pane + pane * 0.16, yOf(floor) + tall * 0.2, pane * 0.68, tall * 0.52, (floor * 7 + col * 5) % 11 < 4 ? 'var(--lit)' : 'var(--glass)');
+  });
+  const lit = el('g', {}, box(left, 0, right - left, tall, 'var(--pick)'), Array.from({ length: cols }, (_, c) => box(front + c * pane + pane * 0.16, tall * 0.2, pane * 0.68, tall * 0.52, '#10222e')));
+  const tag = el('text', { x: left - 8, 'text-anchor': 'end', 'font-size': 16, 'font-weight': 800, fill: 'var(--ink)' });
+  const sign = place.kind === 'block' ? place.name.split(' ')[0] : 'HDB';
+  const tree = (x, r) => [box(x - 3, ground - r * 1.5, 6, r * 1.5, '#6b4a33'), el('circle', { cx: x, cy: ground - r * 1.9, r, fill: 'var(--grass)' })];
+  const node = el('svg', { viewBox: `-14 ${top - 26} 454 ${586 - top}`, preserveAspectRatio: 'xMidYMax', 'aria-hidden': 'true' }, // the floor slider does the same for keyboards and screen readers
+    box(4, 330, 70, 230, 'var(--far)'), box(372, 270, 68, 290, 'var(--far)'),
+    box(left + 90, top - 16, 60, 16, 'var(--wall)'), box(left, top - 5, right - left, 6, 'var(--wall)'),
+    box(left, top, side, floors * tall + deck, 'var(--wall)'), box(front, top, right - front, floors * tall, 'var(--face)'),
+    Array.from({ length: floors }, (_, i) => box(front, yOf(i + 1) + tall * 0.88, right - front, Math.max(1, tall * 0.12), 'var(--far)')), windows,
+    Array.from({ length: cols + 1 }, (_, i) => box(Math.min(right - 8, front + i * pane), ground - deck, 8, deck, 'var(--face)')), lit,
+    el('text', { x: left + side / 2, y: top + 30, 'text-anchor': 'middle', 'font-size': sign.length > 3 ? 19 : 23, 'font-weight': 800, fill: '#fff' }, sign),
+    tag, tree(28, 20), tree(418, 24));
+  const at = (e) => {
+    const { y } = new DOMPoint(e.clientX, e.clientY).matrixTransform(node.getScreenCTM().inverse());
+    pick(Math.min(floors, Math.max(1, Math.ceil((ground - deck - y) / tall))));
+  };
+  if (floors > 1) {
+    node.addEventListener('click', at);
+    node.addEventListener('pointermove', (e) => { if (e.buttons && e.pointerType === 'mouse') at(e); });
+  }
+  return { node, show(floor) {
+    lit.setAttribute('transform', `translate(0 ${yOf(floor)})`);
+    tag.setAttribute('y', yOf(floor) + tall / 2 + 6);
+    tag.textContent = `Floor ${floor}`;
+  } };
+}
+
+// ---------- price ----------
 /** Sales since 2017 of this flat type in the block, street or town, latest first. */
 async function pastSales(flat) {
   const all = await load(`${flat.place.town}-sales`);
@@ -372,431 +383,411 @@ async function pastSales(flat) {
   return found.sort((p, q) => q.month - p.month);
 }
 
-function showPrice(flat, ...extra) {
-  const { value: v, place, type } = flat;
-  const p = v.price;
-  const where = place.kind === 'block' ? 'in this block' : 'here';
-  const likely = ['Likely between ', b(money(p.low)), ' and ', b(money(p.high)), ` at ${common.month} prices. `];
-  const about = place.kind === 'block'
-    ? `${Math.round(v.lease)} years of lease left, ${flat.record.km.toFixed(1)} km from ${title(flat.record.mrt)} MRT.`
-    : `This is the median of the ${v.blocks > 1 ? `${v.blocks} blocks` : '1 block'} here with this flat type and floor. ${v.leases[0] === v.leases[1] ? `They have about ${v.leases[0]} years of lease left` : `Leases left run from ${v.leases[0]} to ${v.leases[1]} years`}. `
-      + `Estimates like this were off by about ${(flat.lease === '' ? PLACE_ERROR : PLACE_ERROR_LEASE_KNOWN)[place.kind]}% on average in tests, against 3 to 4% for an exact block.`
-      + (flat.lease === '' && flat.record.by_lease ? ' Choosing the years of lease left makes it more accurate.' : '');
-  const last = v.outlook[v.outlook.length - 1];
-  const past = el('div', {}, timeline(v, []));
-  const list = el('div');
-  pastSales(flat).then((sales) => {
-    const every = Math.ceil(sales.length / SALES_SHOWN); // a town has thousands: enough dots to see the pattern
-    past.replaceChildren(timeline(v, sales.filter((_, i) => i % every === 0)), el('p', { class: 'soft' }, sales.length
-      ? `Grey dots: ${type.toLowerCase()} flats sold ${where} since 2017 (up to ${SALES_SHOWN} shown). Any floor and size.` : `No past sales ${where} to show.`));
-    if (sales.length) {
-      const block = place.kind === 'block' ? [] : ['Block'];
-      list.replaceChildren(el('details', {}, el('summary', {}, `Latest sales ${where}`), table(['Sold', ...block, 'Floors', 'Sqm', 'Price'],
-        sales.slice(0, 20).map((s) => [dateOf(s.month), ...block.map(() => title(s.address)), `${s.floor} to ${s.floor + 2}`, String(+s.area.toFixed(1)), exact(s.price)]))));
-    }
-  }).catch(() => past.append(el('p', { class: 'soft' }, 'Past sales could not be loaded.')));
-
-  return [
+function showPrice() {
+  const { value: v, place, record } = flat;
+  const facts = place.kind === 'block'
+    ? `${Math.round(v.lease)} years of lease left, ${record.km.toFixed(1)} km from ${title(record.mrt)} MRT.`
+    : `The median of ${v.blocks} block${v.blocks === 1 ? '' : 's'} with ${v.leases[0] === v.leases[1] ? `about ${v.leases[0]}` : `${v.leases[0]} to ${v.leases[1]}`} years of lease left. Without the exact block, expect to be about ${(flat.lease === '' ? PLACE_ERROR : PLACE_ERROR_LEASE_KNOWN)[place.kind]}% off.`;
+  $('told').replaceChildren(
+    el('p', { class: 'big' }, money(v.price.price), el('small', {}, 'today')),
+    el('p', {}, 'Likely between ', b(money(v.price.low)), ' and ', b(money(v.price.high)), `. ${facts}`),
     ...flat.notes.map((n) => el('p', { class: 'note' }, n)),
-    place.name === START.name && !extra.length && el('p', { class: 'note' }, b('This is an example flat. '), 'Search above to price your own.'),
-    el('div', { class: 'answer' }, el('p', {}, `${sentence(type)} flat, ${title(place.name)}, floor ${flat.floor}, ${Math.round(flat.area)} sqm`), el('h2', {}, `${money(p.price)} today`), el('p', {}, likely, about), extra,
-      el('button', { type: 'button', style: 'margin-top:8px', onclick: () => { calculatorForm.choose(place, flat); location.hash = 'calculator'; } }, 'What should I sell it for later?')),
-    el('h3', {}, 'Why this price'),
-    el('p', {}, `Starting from the average flat sold (${money(v.average)}), these push the price up or down.`),
-    reasonBars(v.reasons),
-    el('h3', {}, 'What it might be worth later'),
-    el('p', {}, 'Trust the shaded range more than the middle line. Nobody can predict the market 5 or 10 years out.'),
-    past,
-    table(['', 'Weak', 'Middle', 'Strong'], v.outlook.flatMap((o) => [
-      [`In ${o.years} years`, money(o.low), money(o.mid), money(o.high)], ["in today's money", money(o.real.low), money(o.real.mid), money(o.real.high)]])),
-    v.outlook.map((o) => el('p', {}, b(`${o.years} year middle: `), `inflation ${signed(o.effects.inflation)}, market growing faster than inflation ${signed(o.effects.market)}, `
-      + `lease down to ${Math.round(o.leaseThen)} years ${signed(o.effects.ageing)}.`)),
-    el('h3', {}, 'What if policies change?'),
-    el('p', {}, 'These are not forecasts. Each one asks: what if the next 5 years go like a past period, then growth returns to the main outlook?'),
-    table(['', ...v.outlook.map((o) => `In ${o.years} years`), `In ${last.years} years, today's money`], [
-      ['Main outlook, middle', ...v.outlook.map((o) => money(o.mid)), money(last.real.mid)],
-      ...v.whatIf.map((s) => [`${s.name} (${s.period})`, ...s.prices.map((x) => money(x.price)), money(s.prices[s.prices.length - 1].real)])]),
-    el('details', {}, el('summary', {}, 'What happened in those periods'),
-      v.whatIf.map((s) => el('p', {}, b(`${s.name}, ${s.period}: `), `${s.story} Prices ${s.past_real_growth_pct >= 0 ? 'rose' : 'fell'} ${Math.abs(s.past_real_growth_pct)}% after inflation.`)),
-      el('p', { class: 'soft' }, 'Policies were never the only cause, so this shows what the market did, not what a policy did.')),
-    plusRules(last),
-    list,
-  ].flat().filter(Boolean);
+    el('a', { class: 'button', href: '#profit' }, 'What must I sell it for?'));
 }
 
-let plusCut = 10;
-let plusOpen = false;
-function plusRules(last) {
-  const answer = el('p');
-  const show = () => answer.replaceChildren(`In ${last.years} years, the middle outlook would be `, b(money(last.mid * (1 - plusCut / 100))), ` instead of ${money(last.mid)}.`);
-  show();
-  return el('details', { open: plusOpen, ontoggle: (e) => { plusOpen = e.target.open; } }, el('summary', {}, 'Suppose this flat had Plus or Prime rules'),
-    el('div', { style: 'max-width:340px' }, slider('Price discount you expect', { min: 0, max: 40, value: plusCut, show: (x) => `${x}%` }, (x) => { plusCut = x; show(); })), answer,
-    el('p', { class: 'soft' }, 'The discount is your guess. No Plus or Prime flat has reached the end of its 10-year minimum stay, so there are no resales to measure. '
-      + 'The rules: fewer buyers qualify because of an income limit, the whole flat cannot be rented out, and the first owner pays HDB back part of the sale price.'));
-}
+const later = { years: 5, scenario: '', real: false }; // kept when the flat changes
+let past = []; // sales shown as dots
 
-// ---------- paste a listing ----------
-const LIVE = 'api/live'; // the only part of this site that needs a server
-
-async function askLive(body) {
-  const reply = await fetch(LIVE, body && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-  if (!reply.ok) throw new Error(`live: ${reply.status}`);
-  return reply.json();
-}
-
-function listingTab(root) {
-  const box = el('textarea', { id: 'listing-text', maxlength: 6000, placeholder: 'For example: 4rm at 684B CCK Crescent, 7th floor, 90 sqm, newly renovated, asking $520k' });
-  const read = el('button', { type: 'button', class: 'main', onclick: () => readText() }, 'Read it');
-  const reader = el('p', { class: 'soft', style: 'margin-top:10px' });
-  const [status, questions, body, result] = [el('div', { 'aria-live': 'polite' }), el('div'), el('div', { hidden: true }), el('div')];
-  let found = null;
-  let draft = null;
-  let reading = 0;
-  let turn = 0; // ignore live prices for a flat that has since changed
-  let waiting = 0;
-
-  const form = flatForm('Block, street or town', (flat) => {
-    clearTimeout(waiting);
-    const mine = ++turn;
-    if (!flat) return result.replaceChildren();
-    const named = found?.draft.address; // a different block than the text names is another flat: its asking price does not apply
-    questions.hidden = Boolean(named) && named !== flat.place.name;
-    if (found && !named && draft.address !== flat.place.name) recheck(flat.place);
-    // The stored price shows at once, for the nearest size we have. Then the model prices this exact flat
-    const { sizes } = flat.record;
-    const stored = { ...flat, area: Math.min(sizes[sizes.length - 1], Math.max(sizes[0], flat.area)) };
-    show(stored, 'Checking with the live model…');
-    waiting = setTimeout(async () => {
-      try {
-        const live = await askLive({ address: flat.place.name, flat_type: flat.type, floor: flat.floor, area_sqm: flat.area, lease_from: flat.lease === '' ? null : +flat.lease });
-        if (mine === turn) show({ ...flat, notes: live.warnings, value: valueOf(flat.record, flat.floor, flat.area, common, live) }, 'Priced live by the model.');
-      } catch {
-        if (mine === turn) show(stored, `The live model did not answer, so this is our stored price for ${Math.round(stored.area)} sqm.`);
-      }
-    }, 300);
-    return undefined;
-  }, null, true);
-
-  const show = (flat, how) => result.replaceChildren(...showPrice(flat, asking(flat), el('p', { class: 'soft' }, how)));
-
-  function asking(flat) {
-    if (!draft || draft.address !== flat.place.name) return [];
-    const { price, low, high } = flat.value.price;
-    const ask = draft.asking_price;
-    const gap = 100 * (ask / price - 1);
-    const where = ask > high ? 'above the likely range' : ask < low ? 'below the likely range' : 'inside the likely range';
-    return [
-      ask ? el('p', {}, b(`Asking ${money(ask)}: `), `${Math.abs(gap).toFixed(0)}% ${gap >= 0 ? 'above' : 'below'} the estimate, ${where}.`) : null,
-      draft.highlights.length ? el('p', { class: 'soft' }, `The text also mentions: ${draft.highlights.join(', ')}. The estimate cannot see this.`) : null,
-    ];
+function showMore(another) {
+  const { value: v } = flat;
+  if (another || !$('why')) {
+    past = [];
+    $('more').replaceChildren(
+      el('h2', {}, 'Why this price'), el('div', { id: 'why' }),
+      el('h2', { class: 'gap' }, 'What it could be worth later'), el('div', { id: 'later' }), el('div', { id: 'sold' }));
+    const mine = turn;
+    const chosen = flat;
+    pastSales(flat).then((sales) => {
+      if (mine !== turn || chosen !== flat) return;
+      const every = Math.ceil(sales.length / DOTS);
+      past = sales.filter((_, i) => i % every === 0);
+      showLater();
+      if (!sales.length) return;
+      const block = flat.place.kind === 'block' ? [] : ['Block'];
+      $('sold').replaceChildren(el('details', { class: 'gap' }, el('summary', {}, `Latest sales ${flat.place.kind === 'block' ? 'in this block' : 'here'}`), table(['Sold', ...block, 'Floors', 'Sqm', 'Price'],
+        sales.slice(0, 12).map((s) => [dateOf(s.month), ...block.map(() => title(s.address)), `${s.floor} to ${s.floor + 2}`, String(+s.area.toFixed(1)), exact(s.price)]))));
+    }).catch(() => {});
   }
+  $('why').replaceChildren(el('p', {}, `The average flat sells for ${money(v.average)}. This is what moves yours up or down from there.`), reasonBars(v.reasons));
+  showLater();
+}
 
-  function showQuestions() {
-    questions.replaceChildren(draft.questions.length
-      ? el('div', { class: 'note' }, b('Please check'), el('ul', {}, draft.questions.map((q) => el('li', {}, q))))
-      : el('p', { class: 'note' }, 'Everything needed was in the text. Check it below.'),
-    el('div', { class: 'near' }, draft.similar_addresses.map((a) => el('button', { type: 'button', onclick: () => choose(a) }, title(a)))));
-  }
+/** Weak, middle and strong prices in some years, for the chosen scenario and kind of money. */
+function priceIn(years) {
+  const v = flat.value;
+  const { inflation } = common.outlook;
+  const scenario = v.whatIf.find((s) => s.name === later.scenario);
+  const shrink = later.real ? Math.exp(-inflation * years) : 1;
+  const p = outlookAt(v, years);
+  // The past period plays out over the first 5 years, then growth returns to normal
+  return { low: p.low * shrink, high: p.high * shrink, mid: p.mid * shrink * Math.exp((scenario?.change ?? 0) * Math.min(1, years / 5)) };
+}
 
-  const choose = (address) => {
-    const place = places.find((p) => p.name === address);
-    if (place) recheck(place, true);
+function showLater() {
+  const v = flat.value;
+  const words = el('div', { 'aria-live': 'polite' });
+  const again = v.whatIf.map((s) => [`Like ${s.period}`, s]);
+  const say = () => {
+    const p = priceIn(later.years);
+    const s = v.whatIf.find((x) => x.name === later.scenario);
+    words.replaceChildren(
+      el('p', { class: 'num' }, money(p.mid)),
+      s ? el('p', {}, `if the next 5 years repeat ${s.period}. ${s.story} Prices ${s.past_real_growth_pct >= 0 ? 'rose' : 'fell'} ${Math.abs(s.past_real_growth_pct)}% after inflation.`)
+        : el('p', {}, 'is the middle case. It could be anywhere from ', b(money(p.low)), ' to ', b(money(p.high)), '.'),
+      el('p', { class: 'soft' }, `The lease will be down to ${Math.round(v.lease - later.years)} years. Nobody can predict the market, so trust the shaded range more than the line.`));
   };
-
-  /** The person picked the block, so ask again what is missing. */
-  async function recheck(place, fill = false) {
-    const mine = reading;
-    if (place.kind !== 'block') {
-      draft = { ...draft, address: place.name, questions: [], similar_addresses: [] };
-      questions.replaceChildren();
-    } else {
-      try {
-        const next = await askLive({ listing: found.listing, address: place.name });
-        if (mine !== reading) return;
-        draft = next;
-        showQuestions();
-      } catch {
-        if (mine !== reading) return;
-        draft = { ...draft, address: place.name, similar_addresses: [] };
-      }
-    }
-    if (fill || place.kind === 'block') fillIn(place);
-  }
-
-  const fillIn = (place) => form.choose(place, { type: draft.flat_type, floor: draft.floor ?? undefined, area: draft.area_sqm ?? undefined });
-
-  async function readText() {
-    const text = box.value.trim();
-    if (!text) return box.focus();
-    const mine = ++reading;
-    read.disabled = true;
-    status.replaceChildren(el('p', { class: 'soft', style: 'margin-top:14px' }, 'Reading… the first one can take a few seconds while the model starts.'));
-    try {
-      found = await askLive({ text });
-      draft = found.draft;
-      status.replaceChildren();
-      body.hidden = false;
-      questions.hidden = false;
-      showQuestions();
-      const place = places.find((p) => p.name === draft.address);
-      if (place) fillIn(place);
-      else form.choose(null);
-    } catch {
-      status.replaceChildren(el('p', { class: 'note' }, 'Could not read the listing just now. Please try again in a moment, or use Price a flat.'));
-    }
-    if (mine === reading) read.disabled = false;
-    return undefined;
-  }
-
-  root.replaceChildren(el('label', { for: 'listing-text' }, 'Paste a listing, or describe a flat'), box, read, reader, status, questions, body);
-  body.append(form.node, result);
-  // Wake the model now, so it is ready by the time the text is pasted
-  askLive().then((x) => reader.replaceChildren(x.reader === 'claude'
-    ? 'The text is sent to Claude, an AI model by Anthropic, to be read. Phone numbers and emails are removed first.'
-    : 'Read by matching text patterns, not AI, so tidy listings work best. Your text is not saved.')).catch(() => {});
+  const drawing = laterChart((years) => {
+    const input = when.querySelector('input');
+    input.value = years;
+    input.dispatchEvent(new Event('input'));
+  });
+  const when = slider('Years from now', { min: 1, max: 10, value: later.years }, (x) => { later.years = x; say(); drawing.move(); });
+  say();
+  swap($('later'),
+    el('div', { class: 'seg' }, segments(['As usual', ...again.map(([name]) => name)], again.find(([, s]) => s.name === later.scenario)?.[0] ?? 'As usual', (name) => {
+      later.scenario = again.find(([n]) => n === name)?.[1].name ?? '';
+      showLater();
+    })),
+    el('div', { class: 'later' }, el('div', {}, when, words, check('Take out inflation', later.real, (on) => { later.real = on; showLater(); })), drawing.node));
 }
 
-// ---------- profit calculator ----------
-let calculatorForm;
+/** Past sales, then the outlook opening up from today. Months count from Jan 2017. */
+function laterChart(change) {
+  const [month, year] = common.month.split(' ');
+  const today = (+year - 2017) * 12 + MONTHS.indexOf(month);
+  const fan = Array.from({ length: 11 }, (_, years) => ({ at: today + 12 * years, ...priceIn(years) }));
+  const end = fan[10];
+  const place = flat.place.kind === 'block' ? 'in this block' : 'here';
+  let move = () => {};
+  const node = chart(`Sales ${place} since 2017, then the possible price for the next 10 years`, 330, (svg, width, height, tip) => {
+    const step = width < 560 ? 5 : 2;
+    const years = Array.from({ length: 21 }, (_, i) => 2017 + i).filter((x) => (x - 2020) % step === 0 && (x - 2017) * 12 <= end.at);
+    const { x, y, box } = frame(svg, width, height, [0, end.at], [...fan.flatMap((p) => [p.low, p.mid, p.high]), ...past.map((s) => s.price)], years.map((t) => [(t - 2017) * 12, t]), 14);
+    const [rule, knob] = [el('line', { y1: box.top + 20, y2: box.bottom, stroke: 'var(--ink)', 'stroke-width': 2 }), el('circle', { r: 8, fill: 'var(--pick)', stroke: '#10222e', 'stroke-width': 2 })];
+    svg.append(el('path', { d: `${path([...fan.map((p) => [x(p.at), y(p.high)]), ...fan.toReversed().map((p) => [x(p.at), y(p.low)])])}Z`, fill: 'var(--up)', opacity: 0.2 }),
+      ...past.map((s) => el('circle', { cx: x(s.month), cy: y(s.price), r: 4, fill: 'var(--soft)', opacity: 0.55 })),
+      line(fan.map((p) => [x(p.at), y(p.mid)])), rule, knob,
+      el('text', { x: x(today) - 6, y: box.top + 10, 'text-anchor': 'end' }, `Sold ${place}`), el('text', { x: x(today) + 8, y: box.top + 10 }, 'Possible prices'));
+    move = () => {
+      const p = fan[later.years];
+      for (const k of ['x1', 'x2']) rule.setAttribute(k, x(p.at));
+      knob.setAttribute('cx', x(p.at));
+      knob.setAttribute('cy', y(p.mid));
+    };
+    move();
+    pickYear(svg, (n) => x(today + 12 * n), 1, 10, (n) => { if (n !== later.years) change(n); });
+    svg.addEventListener('pointermove', (e) => {
+      const area = svg.getBoundingClientRect();
+      const [px, py] = [e.clientX - area.left, e.clientY - area.top];
+      const near = past.map((s) => [Math.hypot(x(s.month) - px, y(s.price) - py), s]).reduce((p, q) => (q[0] < p[0] ? q : p), [Infinity]);
+      if (near[0] > 20) return tip();
+      const s = near[1];
+      return tip(x(s.month), y(s.price), b(exact(s.price)), `Sold ${dateOf(s.month)}`, title(s.address), `Floors ${s.floor} to ${s.floor + 2}, ${Math.round(s.area)} sqm`);
+    });
+    svg.addEventListener('pointerleave', () => tip());
+  });
+  node.classList.add('pickable');
+  return { node, move: () => move() };
+}
 
-function calculator(root) {
+// ---------- profit ----------
+const profit = { setFlat() {} };
+
+function startProfit(root) {
   const rules = common.profit;
+  const thisYear = new Date().getFullYear();
   const plan = {
     price: 600000, years: 10, bought: null, held: 0, loan: 'HDB loan', loan_share: rules.max_loan, loan_years: 25, buyer: Object.keys(rules.buyers)[0], buying_agent: 0.01, selling_agent: 0.02,
     renovation: 0, monthly_costs: 0, monthly_rent_saved: 0, savings_rate: rules.cpf_rate, profit: 0, cpf_share: 1,
   };
-  let value = null;
+  let priceSet = false;
+  let estimate = null;
   let goal = 'money_back';
-  const [estimate, answer, main, more, result] = [el('div'), el('div', { class: 'answer stay', 'aria-live': 'polite' }), el('div', { class: 'grid' }), el('div', { class: 'grid four' }), el('div')];
+  const boxes = { about: el('p'), answer: el('div', { class: 'stay', 'aria-live': 'polite' }), controls: el('div', { class: 'controls' }), costs: el('div', { class: 'panel' }), owned: el('div'), wait: el('div'), more: el('div', { class: 'pair' }), grid: el('div'), day: el('div') };
   const useLoan = (loan) => {
     const { first_rate, later_rate, buying_fees, selling_fees } = rules.loans[loan];
     // One slider for the whole loan, so both rates start from the later one. For a past purchase, one for so far and one for now on
-    const past = plan.bought ? first_rate : later_rate;
-    Object.assign(plan, { loan, first_rate: past, later_rate: past, rate_ahead: later_rate, buying_fees, selling_fees, loan_share: loan === 'No loan' ? 0 : rules.max_loan, loan_years: 25 });
+    const past_ = plan.bought ? first_rate : later_rate;
+    Object.assign(plan, { loan, first_rate: past_, later_rate: past_, rate_ahead: later_rate, buying_fees, selling_fees, loan_share: loan === 'No loan' ? 0 : rules.max_loan, loan_years: 25 });
   };
   useLoan(plan.loan);
   const set = (key, scale = 1) => (x) => { plan[key] = x / scale; draw(); };
-
-  const NOT_YET = 'Not yet';
-  const slideHint = el('span', {}, ' Slide the price if yours is different.');
-  const thisYear = new Date().getFullYear();
-  let priceSet = false;
   const soonest = () => Math.max(0, rules.min_years - plan.held);
-  function setBought(answer_) {
-    plan.bought = answer_ === NOT_YET ? null : +answer_;
-    plan.held = plan.bought ? thisYear - plan.bought : 0;
-    plan.years = plan.bought ? plan.held + soonest() : 10;
+  const setBought = (year) => {
+    plan.bought = year;
+    plan.held = year ? thisYear - year : 0;
+    plan.years = year ? plan.held + soonest() : 10;
+    if (!year && estimate) [plan.price, priceSet] = [estimate, false];
     useLoan(plan.loan);
-    slideHint.hidden = Boolean(plan.bought);
     form();
     draw();
-  }
+  };
 
   function form() {
     const none = plan.loan === 'No loan';
-    const past = Boolean(plan.bought);
-    const rate = (label, value_, change) => slider(label, { min: 0, max: 6, step: 0.1, value: +(value_ * 100).toFixed(1), show: (x) => `${x.toFixed(1)}%`, disabled: none }, (x) => { change(x / 100); draw(); });
-    const pct = (x) => `${x}%`;
-    main.replaceChildren(...[
-      select('When did you buy it?', [NOT_YET, ...Array.from({ length: thisYear - rules.first_year + 1 }, (_, i) => String(thisYear - i))], String(plan.bought ?? NOT_YET), setBought),
-      slider(past ? 'Price you paid' : 'Price you buy for', { min: 50000, max: 2000000, step: 5000, value: plan.price, show: exact }, (x) => { plan.price = x; priceSet = true; draw(); }),
-      slider(past ? 'Years from now until you sell' : 'Years until you sell', { min: soonest(), max: 30, value: plan.years - plan.held }, (x) => { plan.years = plan.held + x; draw(); }),
-      past ? rate('Average loan rate so far', plan.later_rate, (x) => { plan.first_rate = plan.later_rate = x; })
-        : rate('Loan interest rate', plan.later_rate, (x) => { plan.first_rate = plan.later_rate = plan.rate_ahead = x; }),
-      past ? rate('Loan rate from now on', plan.rate_ahead, (x) => { plan.rate_ahead = x; }) : null,
-      slider('Loan, share of the price', { min: 0, max: Math.round(100 * (past ? rules.max_loan_before : rules.max_loan)), step: 5, value: Math.round(plan.loan_share * 100), show: pct, disabled: none }, set('loan_share', 100)),
-      slider('Renovation', { min: 0, max: 200000, step: 5000, value: plan.renovation, show: exact }, set('renovation')),
-      slider('Profit you want', { min: 0, max: 500000, step: 10000, value: plan.profit, show: exact }, set('profit')),
-      slider('Rent you save a month', { min: 0, max: 6000, step: 100, value: plan.monthly_rent_saved, show: exact }, set('monthly_rent_saved')),
+    const own = Boolean(plan.bought);
+    const rate = (label, value, change) => slider(label, { min: 0, max: 6, step: 0.1, value: +(value * 100).toFixed(1), show: (x) => `${x.toFixed(1)}%`, disabled: none }, (x) => { change(x / 100); draw(); });
+    swap(boxes.controls, ...[
+      segments(['I am buying now', 'I already own it'], own ? 'I already own it' : 'I am buying now', (name) => setBought(name === 'I am buying now' ? null : plan.bought ?? thisYear - 10)),
+      own && select('Year you bought it', Array.from({ length: thisYear - rules.first_year }, (_, i) => String(thisYear - 1 - i)), String(plan.bought), (x) => setBought(+x)),
+      slider(own ? 'Price you paid' : 'Price you pay', { min: 50000, max: 2000000, step: 5000, value: plan.price, show: exact }, (x) => { plan.price = x; priceSet = true; draw(); }),
+      slider(own ? 'Years from now until you sell' : 'Years until you sell', { min: soonest(), max: 30, value: plan.years - plan.held }, (x) => { plan.years = plan.held + x; draw(); }),
+      own ? rate('Loan rate from now on', plan.rate_ahead, (x) => { plan.rate_ahead = x; }) : rate('Loan interest rate', plan.later_rate, (x) => { plan.first_rate = plan.later_rate = plan.rate_ahead = x; }),
+      slider('Rent you save each month', { min: 0, max: 6000, step: 100, value: plan.monthly_rent_saved, show: exact }, set('monthly_rent_saved')),
+    ].filter(Boolean));
+    boxes.more.replaceChildren(...[
       select('How you pay', Object.keys(rules.loans), plan.loan, (loan) => { useLoan(loan); form(); draw(); }),
       select('Who is buying', Object.keys(rules.buyers), plan.buyer, (x) => { plan.buyer = x; draw(); }),
-    ].filter(Boolean));
-    more.replaceChildren(
+      own && rate('Average loan rate so far', plan.later_rate, (x) => { plan.first_rate = plan.later_rate = x; }),
+      slider('Loan, share of the price', { min: 0, max: Math.round(100 * (own ? rules.max_loan_before : rules.max_loan)), step: 5, value: Math.round(plan.loan_share * 100), show: (x) => `${x}%`, disabled: none }, set('loan_share', 100)),
+      slider('Renovation', { min: 0, max: 200000, step: 5000, value: plan.renovation, show: exact }, set('renovation')),
+      slider('Profit you want', { min: 0, max: 500000, step: 10000, value: plan.profit, show: exact }, set('profit')),
+      select('Loan length (years)', Array.from({ length: plan.loan === 'Bank loan' || own ? 26 : 21 }, (_, i) => String(i + 5)), String(plan.loan_years), (x) => { plan.loan_years = +x; draw(); }),
+      number('Running costs a month ($)', plan.monthly_costs, 20000, set('monthly_costs')),
       number('Your agent when buying (%)', 100 * plan.buying_agent, 5, set('buying_agent', 100)),
       number('Your agent when selling (%)', 100 * plan.selling_agent, 5, set('selling_agent', 100)),
       number('Legal and admin, buying ($)', plan.buying_fees, 100000, set('buying_fees')),
       number('Legal and admin, selling ($)', plan.selling_fees, 100000, set('selling_fees')),
-      select('Loan length (years)', Array.from({ length: plan.loan === 'Bank loan' || past ? 26 : 21 }, (_, i) => String(i + 5)), String(plan.loan_years), (x) => { plan.loan_years = +x; draw(); }),
-      number('Running costs a month ($)', plan.monthly_costs, 20000, set('monthly_costs')),
       number('Savings would earn (%)', 100 * plan.savings_rate, 15, set('savings_rate', 100)),
       number('Paid from CPF (%)', 100 * plan.cpf_share, 100, set('cpf_share', 100)),
-    );
+    ].filter(Boolean));
   }
 
-  /** 'after 10 years', or for a flat already bought 'if you sell in 2 years, 12 years after buying'. */
+  /** 'after 10 years', or for a flat already bought 'if you sell in 2 years'. */
   function when() {
-    if (!plan.bought) return `after ${plural(plan.years)}`;
     const ahead = plan.years - plan.held;
-    return `if you sell ${ahead ? `in ${plural(ahead)}` : 'now'}, ${plural(plan.years)} after buying`;
-  }
-
-  /** What a past purchase has cost up to today. */
-  function costsSoFar() {
-    const s = soFar(plan, rules);
-    const today = value && plan.held >= rules.min_years && ifSoldFor({ ...plan, years: plan.held }, value.price.price, rules);
-    return [
-      !priceSet && el('p', { class: 'note' }, b('Check the price. '), `It is still at our starting figure of ${exact(plan.price)}. Slide it to what you paid in ${plan.bought}.`),
-      el('h3', {}, 'Your costs so far'),
-      el('p', {}, `Estimated from ${plan.bought} to ${thisYear}, on top of the ${exact(plan.price)} price.`),
-      table(null, [...Object.entries(s.costs).map(([k, x]) => [k, exact(x)]), ['Total so far', exact(s.total)]], [...Array(Object.keys(s.costs).length), 'total']),
-      plan.loan_share ? el('p', {}, b('Your loan: '), `about ${money(s.loan_repaid)} repaid and ${money(s.loan_left)} still owed`, s.instalment_now ? `, at ${exact(s.instalment_now)} a month from now on.` : '.') : null,
-      s.cpf_refund ? el('p', {}, b('CPF to put back when you sell: '), `about ${money(s.cpf_refund)}, including the 2.5% interest it would have earned. It is still your money.`) : null,
-      today && el('p', {}, b(`If you sold today at the estimated ${money(value.price.price)}: `), `${today.profit >= 0 ? 'a profit' : 'a loss'} of ${money(Math.abs(today.profit))} after all costs, or ${signed(today.against_savings)} compared with savings.`),
-      el('p', { class: 'soft' }, `Uses the stamp duty and GST rules of ${plan.bought}, as they stood in July. Fees and interest are estimates: enter your own under “Fees and other details”.`),
-    ];
+    return plan.bought ? `if you sell ${ahead ? `in ${plural(ahead)}` : 'now'}` : `after ${plural(plan.years)}`;
   }
 
   let waiting = 0;
   function draw() {
     const t = target(plan, rules);
-    answer.replaceChildren(el('h2', {}, `Sell for ${money(t.money_back)}`),
-      el('p', {}, `to ${plan.profit ? `make ${money(plan.profit)}` : 'get your money back'} ${when()}. That is `, b(percent(t.money_back / plan.price - 1)),
-        ` from the price you paid, or ${percent(yearly(t.money_back, plan), 1)} a year.`),
-      el('p', {}, `To also beat ${(100 * plan.savings_rate).toFixed(1)}% a year in savings, sell for `, b(money(t.beat_savings)), '.'));
-    cancelAnimationFrame(waiting); // the rest is heavier, so draw it once per frame while a slider moves
-    waiting = requestAnimationFrame(() => result.replaceChildren(...details(t)));
+    boxes.answer.replaceChildren(
+      el('p', { class: 'big' }, money(t.money_back)),
+      el('p', {}, `is the sale price that ${plan.profit ? `makes you ${money(plan.profit)}` : 'gets your money back'} ${when()}. That is `, b(percent(t.money_back / plan.price - 1)), ` in total, or ${percent(yearly(t.money_back, plan), 1)} a year.`),
+      el('p', {}, `To beat savings at ${(100 * plan.savings_rate).toFixed(1)}%, sell for `, b(money(t.beat_savings)), '.'),
+      plan.bought && !priceSet ? el('p', { class: 'note' }, b('First, set the price you paid. '), `It is at today's estimate, ${exact(plan.price)}, until you do.`) : '');
+    cancelAnimationFrame(waiting);
+    waiting = requestAnimationFrame(() => rest(t));
   }
 
-  function details(t) {
-    const grid = el('div', { class: 'tight' });
-    const goals = { 'Get your money back': 'money_back', 'Beat savings': 'beat_savings' };
-    const drawGrid = () => {
-      const rows = byYearAndRate(plan, goal, rules);
-      grid.replaceChildren(table([plan.bought ? 'Years from now' : 'Years', ...rows[0].sales.map((s) => (!plan.loan_share ? 'Sell for' : s.rate === null ? 'Your rate' : `${(100 * s.rate).toFixed(1)}%`))],
-        rows.map((r) => [r.years === plan.held ? 'Now' : String(r.years - plan.held), ...r.sales.map((s) => [money(s.sale), el('small', {}, percent(s.rise))])]), rows.map((r) => (r.years === plan.years ? 'on' : null))));
-    };
+  function rest(t) {
+    const added = t.money_back - plan.price;
+    boxes.costs.replaceChildren(el('h2', {}, `What ${added < 0 ? 'takes' : 'adds'} ${money(Math.abs(added))} ${added < 0 ? 'off' : 'to'} the price you paid`),
+      reasonBars([...Object.entries(t.costs), ...(plan.profit ? [['Profit you want', plan.profit]] : [])].sort((p, q) => Math.abs(q[1]) - Math.abs(p[1]))),
+      plan.loan_share && !plan.bought ? el('p', { class: 'soft' }, `Your loan costs ${exact(t.first_instalment)} a month.`) : '');
+    boxes.owned.replaceChildren(...(plan.bought ? costsSoFar() : []));
+    boxes.wait.replaceChildren(...waitLonger(t));
     drawGrid();
     const sold = ifSoldFor(plan, t.money_back, rules);
-    const ahead = value && outlookAt(value, plan.years - plan.held);
-    const cases = ahead && ['low', 'mid', 'high'].map((k) => ifSoldFor(plan, ahead[k], rules));
+    boxes.day.replaceChildren(el('p', {}, `If you sell for ${money(t.money_back)}: ${money(sold.loan_left)} repays the loan, ${money(sold.to_cpf)} goes back to your CPF account and `
+      + `${sold.cash >= 0 ? `${money(sold.cash)} is left in cash` : `you top up ${money(-sold.cash)} in cash for the selling costs`}. The CPF part is still your money.`));
+  }
+
+  /** What a past purchase has cost up to today. */
+  function costsSoFar() {
+    const s = soFar(plan, rules);
+    const today = priceSet && plan.held >= rules.min_years && ifSoldFor({ ...plan, years: plan.held }, flat.value.price.price, rules);
     return [
-      ...(plan.bought ? costsSoFar() : []),
-      !plan.monthly_rent_saved && el('p', { class: 'soft' }, 'Rent is not counted. If you would be renting otherwise, move the rent slider: it can lower the price a lot.'),
-      el('h3', {}, plan.loan_share ? 'What to sell for, by year and interest rate' : 'What to sell for, by year'),
-      segments(Object.keys(goals), Object.keys(goals).find((g) => goals[g] === goal), (g) => { goal = goals[g]; drawGrid(); }),
-      grid,
-      el('p', { class: 'soft' }, `Below each price: the change from what you paid.${plan.loan_share ? ` Your rate${plan.bought ? ' from now on' : ''} is ${(100 * plan.rate_ahead).toFixed(1)}%.` : ''}`),
-      ...(cases ? [
-        el('h3', {}, 'Is that likely for this flat?'),
-        table(['', 'Weak', 'Middle', 'Strong'], [['Sells for', ...cases.map((s) => money(s.sale))], ['Profit after all costs', ...cases.map((s) => signed(s.profit))],
-          ['Compared with savings', ...cases.map((s) => signed(s.against_savings))]]),
-        el('p', { class: 'soft' }, "Weak, middle and strong come from this flat's outlook. The middle often misses, so plan for the weak case too."),
-      ] : value ? [el('p', { class: 'note' }, 'The outlook stops at 10 years, so there is nothing to compare this with. Try 10 years or fewer.')] : []),
-      el('h3', {}, 'If you wait longer'),
-      targetChart(plan, value),
-      el('p', { class: 'soft' }, `Years ${plan.bought ? 'from now ' : ''}until you sell.${value ? " Grey: the flat's likely range from the outlook, up to 10 years." : ''}`),
-      el('h3', {}, 'Where the money goes'),
-      table(null, [['Price you paid', exact(plan.price)], ...Object.entries(t.costs).map(([k, x]) => [k, exact(x)]), ...(plan.profit ? [['Profit you want', exact(plan.profit)]] : []),
-        [plan.profit ? 'Sale price to make that profit' : 'Sale price to get your money back', exact(t.money_back)]], [...Array(Object.keys(t.costs).length + 1 + (plan.profit ? 1 : 0)), 'total']),
-      plan.loan_share && !plan.bought ? el('p', {}, b('Monthly instalment: '), `${exact(t.first_instalment)}.`) : null,
-      el('p', {}, b(`On the day you sell for ${money(t.money_back)}: `), `${money(sold.loan_left)} repays the loan, ${money(sold.to_cpf)} goes back to your CPF account and `
-        + `${sold.cash >= 0 ? `${money(sold.cash)} is left in cash` : `you top up ${money(-sold.cash)} in cash for the selling costs`}. The CPF part is still your money.`),
-      assumptions,
+      el('h2', {}, `Your costs since ${plan.bought}: ${money(s.total)}`),
+      reasonBars(Object.entries(s.costs).sort((p, q) => Math.abs(q[1]) - Math.abs(p[1]))),
+      el('p', {}, [
+        plan.loan_share && `You have repaid about ${money(s.loan_repaid)} of the loan and still owe ${money(s.loan_left)}. `,
+        s.cpf_refund && `When you sell, about ${money(s.cpf_refund)} goes back to your CPF account, including interest. `,
+        today && b(`Sold today at the estimated ${money(flat.value.price.price)}, you would make ${today.profit >= 0 ? 'a profit' : 'a loss'} of ${money(Math.abs(today.profit))}.`),
+      ].filter(Boolean)),
+      el('p', { class: 'soft', style: 'margin-bottom:44px' }, `Uses the stamp duty and GST rules of ${plan.bought}. Fees and interest are estimates.`),
     ].filter(Boolean);
   }
-  const assumptions = el('details', {}, el('summary', {}, 'What this assumes'), el('ul', {}, [
-    `Rules and rates checked on ${rules.checked}. The government can change them.`,
-    'An ordinary resale flat. Plus and Prime flats have a 10-year minimum stay and other rules.',
-    "No seller's stamp duty: it ends after 4 years, and you cannot sell before 5.",
-    'No tax on the profit, which is usual when the flat was your home and you do not trade property.',
-    'HDB loan: 2.6%, which follows the CPF rate and has not changed for over 20 years. Bank loan: 3%, a guess between about 2% now and the 4% or more of 2023. Slide it to test.',
-    'Not counted: CPF grants, the resale levy, cash paid above valuation, insurance and early repayment fees.',
-    'Already own a home? A married couple with a citizen may get the 20% back by selling the first home within 6 months.',
-    'A guide, not financial advice. Check with HDB, IRAS or your bank before you buy.',
-  ].map((x) => el('li', {}, x))));
 
-  let shown = null;
-  calculatorForm = flatForm('Block, street or town (optional)', (flat) => {
-    value = flat?.value ?? null;
-    estimate.replaceChildren();
-    if (flat) {
-      const price = Math.min(2000000, Math.max(50000, 5000 * Math.round(value.price.price / 5000)));
-      if (price !== shown && !plan.bought) [plan.price, priceSet] = [price, false]; // a new estimate fills in the price, unless it was bought long ago
-      shown = price;
-      estimate.replaceChildren(el('p', { class: 'soft' }, `Estimated at ${money(value.price.price)} today.`, slideHint), ...flat.notes.map((n) => el('p', { class: 'note' }, n)));
-    } else shown = null;
+  function waitLonger(t) {
+    const ahead = outlookAt(flat.value, plan.years - plan.held);
+    const verdict = plan.bought && !priceSet ? 'Set the price you paid to find out.'
+      : !ahead ? 'The outlook stops at 10 years, so there is nothing to compare this with.'
+      : t.money_back <= ahead.low ? 'You need less than even the weak case for this flat, so you would probably get your money back.'
+        : t.money_back <= ahead.mid ? 'You need less than the middle case for this flat, but more than the weak one.'
+          : t.money_back <= ahead.high ? 'You need more than the middle case for this flat, so there is a real chance of a loss.'
+            : 'You need more than even the strong case for this flat, so a loss is likely.';
+    return [el('h2', {}, 'Could it really sell for that?'), el('p', {}, verdict, ahead ? ` The outlook for the flat you picked is ${money(ahead.low)} to ${money(ahead.high)}.` : ''), targetChart(),
+      el('p', { class: 'soft' }, `Years ${plan.bought ? 'from now ' : ''}until you sell. Press the chart to change it. The shaded area is the flat's possible price.`)];
+  }
+
+  function targetChart() {
+    const first = soonest(); // all years here count from now
+    const last = Math.max(first + 10, plan.years - plan.held);
+    const rows = Array.from({ length: last - first + 1 }, (_, i) => {
+      const t = target({ ...plan, years: plan.held + first + i }, rules);
+      return { years: first + i, back: t.money_back, beat: t.beat_savings, ahead: outlookAt(flat.value, first + i) };
+    });
+    const fan = rows.filter((r) => r.ahead);
+    const node = chart('Sale price needed for each selling year, against the possible price of the flat', 320, (svg, width, height) => {
+      const every = Math.ceil((last - first) / (width < 560 ? 6 : 12));
+      const { x, y, box } = frame(svg, width, height, [first, last], rows.flatMap((r) => [r.back, r.beat, ...(r.ahead ? [r.ahead.low, r.ahead.high] : [])]),
+        rows.filter((_, i) => i % every === 0).map((r) => [r.years, r.years]), 104);
+      if (fan.length > 1) svg.append(el('path', { d: `${path([...fan.map((r) => [x(r.years), y(r.ahead.high)]), ...fan.toReversed().map((r) => [x(r.years), y(r.ahead.low)])])}Z`, fill: 'var(--up)', opacity: 0.2 }));
+      const now = rows.find((r) => r.years === plan.years - plan.held);
+      svg.append(el('line', { x1: x(now.years), x2: x(now.years), y1: box.top, y2: box.bottom, stroke: 'var(--ink)', 'stroke-width': 2 }),
+        line(rows.map((r) => [x(r.years), y(r.back)])), line(rows.map((r) => [x(r.years), y(r.beat)]), true),
+        el('circle', { cx: x(now.years), cy: y(now.back), r: 8, fill: 'var(--pick)', stroke: '#10222e', 'stroke-width': 2 }));
+      const end = rows[rows.length - 1];
+      endLabels(svg, x(end.years), [[y(end.back), 'Money back'], [y(end.beat), 'Beat savings']]);
+      pickYear(svg, x, first, last, (n) => { if (n !== plan.years - plan.held) { plan.years = plan.held + n; form(); draw(); } });
+    });
+    node.classList.add('pickable');
+    return node;
+  }
+
+  function drawGrid() {
+    const goals = { 'Get your money back': 'money_back', 'Beat savings': 'beat_savings' };
+    const rows = byYearAndRate(plan, goal, rules);
+    swap(boxes.grid, segments(Object.keys(goals), Object.keys(goals).find((g) => goals[g] === goal), (g) => { goal = goals[g]; drawGrid(); }),
+      table([plan.bought ? 'Years from now' : 'Years', ...rows[0].sales.map((s) => (!plan.loan_share ? 'Sell for' : s.rate === null ? 'Yours' : `${(100 * s.rate).toFixed(1)}%`))],
+        rows.map((r) => [r.years === plan.held ? 'Now' : String(r.years - plan.held), ...r.sales.map((s) => money(s.sale))]), rows.map((r) => (r.years === plan.years ? 'on' : null))));
+  }
+
+  const fold = (name, ...inside) => el('details', {}, el('summary', {}, name), ...inside);
+  root.replaceChildren(
+    el('div', { class: 'band sun' }, el('div', { class: 'wide' }, el('h1', {}, 'What must I sell it for?'), boxes.about,
+      el('div', { class: 'deal' }, boxes.answer, boxes.controls, boxes.costs))),
+    el('div', { class: 'wide' }, boxes.owned, boxes.wait, el('div', { class: 'gap' },
+      fold('Change the loan, fees, renovation and buyer', boxes.more),
+      fold('Compare years and interest rates', boxes.grid),
+      fold('Where the money goes on the day you sell', boxes.day),
+      fold('What this assumes', el('ul', {}, [
+        `Rules and rates checked on ${rules.checked}. The government can change them.`,
+        "An ordinary resale flat, kept for at least 5 years, so there is no seller's stamp duty. Plus and Prime flats have other rules.",
+        'No tax on the profit, which is usual when the flat was your home and you do not trade property.',
+        'HDB loan: 2.6%, which follows the CPF rate and has not changed for over 20 years. Bank loan: 3%, a guess between about 2% now and the 4% or more of 2023.',
+        'Not counted: CPF grants, the resale levy, cash paid above valuation, insurance and early repayment fees.',
+        'Already own a home? A married couple with a citizen may get the 20% additional stamp duty back by selling the first home within 6 months.',
+        'A guide, not financial advice. Check with HDB, IRAS or your bank before you buy.',
+      ].map((x) => el('li', {}, x)))))));
+
+  profit.setFlat = () => {
+    const now = Math.min(2000000, Math.max(50000, 5000 * Math.round(flat.value.price.price / 5000)));
+    if (now !== estimate && !plan.bought) [plan.price, priceSet] = [now, false]; // a new estimate fills in the price, unless it was bought long ago
+    estimate = now;
+    boxes.about.replaceChildren(`${sentence(flat.type)} flat, ${title(flat.place.name)}, floor ${flat.floor}. Worth about ${money(flat.value.price.price)} today. `, el('a', { href: '#price' }, 'Change flat'));
     form();
     draw();
-  });
-  root.replaceChildren(calculatorForm.node, estimate, answer, main, el('details', {}, el('summary', {}, 'Fees and other details'), more), result);
-  form();
-  draw();
+  };
 }
 
-// ---------- the other tabs ----------
-function mapTab(root) {
-  const frame_ = el('iframe', { src: 'map/index.html', title: 'Map of HDB price growth since 1990' });
-  frame_.addEventListener('load', () => {
-    const page = frame_.contentDocument.documentElement;
-    const fit = () => { if (frame_.offsetWidth) frame_.style.height = `${frame_.contentDocument.body.scrollHeight + 8}px`; };
-    new ResizeObserver(fit).observe(frame_.contentDocument.body);
-    page.style.overflowY = 'hidden';
-    frame_.contentDocument.querySelector('main').style.padding = '0'; // this page already has margins
+// ---------- the other pages ----------
+function showMap(root) {
+  const page = el('iframe', { src: 'map/index.html', title: 'Map of HDB price growth since 1990' });
+  page.addEventListener('load', () => {
+    const inside = page.contentDocument;
+    const fit = () => { if (page.offsetWidth) page.style.height = `${inside.body.scrollHeight + 8}px`; };
+    new ResizeObserver(fit).observe(inside.body);
+    inside.documentElement.style.overflowY = 'hidden';
     fit();
   });
-  root.replaceChildren(frame_);
+  root.replaceChildren(page);
 }
 
-function accuracyTab(root) {
+/** How the outlook would have done in past years: the range it gave, and what happened. */
+function showRecord() {
   const { price, outlook } = common.record;
-  const [first, last] = price.period.map((m) => new Date(`${m.slice(0, 7)}-15`).toLocaleDateString('en', { month: 'short', year: 'numeric' }));
-  const names = { model: 'This model', recent_sales: 'Recent sales in the same block', linear: 'Simple linear model' };
-  const years = el('div');
-  const show = (ahead) => years.replaceChildren(table(['From', 'To', 'Weak', 'Middle', 'Strong', 'What happened'], outlook.filter((r) => `${r.years} years` === ahead)
-    .map((r) => [String(r.start), String(r.start + r.years), ...r.forecast_pct.map((x) => percent(x / 100)), b(percent(r.actual_pct / 100))])));
+  const box = el('div', { style: 'margin-top:14px' });
+  const show = (name) => {
+    const rows = outlook.filter((r) => `${r.years} years` === name);
+    box.replaceChildren(chart(`For each start year, the range the outlook gave for ${name} later, and the real change`, 300, (svg, width, height, tip) => {
+      const values = rows.flatMap((r) => [...r.forecast_pct, r.actual_pct]);
+      const [low, high] = [Math.min(...values), Math.max(...values)];
+      const [left, bottom] = [56, height - 28];
+      const step = (width - left) / rows.length;
+      const y = (v) => bottom - (v - low) / (high - low) * (bottom - 12);
+      const x = (i) => left + (i + 0.5) * step;
+      for (const t of ticks(low, high, 5)) svg.append(el('line', { x1: left, x2: width, y1: y(t), y2: y(t), stroke: t ? 'var(--line)' : 'var(--edge)' }), el('text', { x: left - 8, y: y(t) + 4, 'text-anchor': 'end' }, t ? percent(t / 100) : '0%'));
+      rows.forEach((r, i) => {
+        svg.append(el('rect', { x: x(i) - step * 0.32, width: step * 0.64, y: y(r.forecast_pct[2]), height: y(r.forecast_pct[0]) - y(r.forecast_pct[2]), fill: 'var(--up)', opacity: 0.25, rx: 3 }),
+          el('circle', { cx: x(i), cy: y(r.actual_pct), r: Math.min(6, step * 0.3), fill: 'var(--ink)' }));
+        if (i % Math.ceil(34 / step) === 0) svg.append(el('text', { x: x(i), y: height - 6, 'text-anchor': 'middle' }, r.start));
+      });
+      const point = (e) => {
+        const i = Math.floor((e.clientX - svg.getBoundingClientRect().left - left) / step);
+        const r = rows[i];
+        if (r) tip(x(i), y(r.actual_pct), b(`${r.start} to ${r.start + r.years}`), `Really ${percent(r.actual_pct / 100)}`, `Range ${percent(r.forecast_pct[0] / 100)} to ${percent(r.forecast_pct[2] / 100)}`);
+        else tip();
+      };
+      svg.addEventListener('pointermove', point);
+      svg.addEventListener('pointerdown', point);
+      svg.addEventListener('pointerleave', () => tip());
+    }));
+  };
   show('5 years');
-  root.replaceChildren(
-    el('h3', { style: 'margin-top:0' }, "Today's price"),
-    el('p', {}, `Tested on ${price.sales.toLocaleString('en')} sales from ${first} to ${last}, each priced using only earlier sales.`),
-    table(['Method', 'Average error', 'In dollars', 'Within 10%'], Object.entries(names).map(([k, name]) => [name, `${price[k].mape.toFixed(2)}%`, exact(price[k].mae), `${Math.round(price[k].within_10pct)}%`]), ['on']),
-    el('p', {}, `The likely range contained the real price ${Math.round(price.range.contains_actual_pct)}% of the time. It aims for 80%.`),
-    el('h3', {}, '5 and 10 year outlook'),
-    el('p', {}, 'What it would have said in past years, using only what was known then. The range has held so far. The middle often misses, because it cannot see slumps and booms coming.'),
-    segments(['5 years', '10 years'], '5 years', show), years,
-    el('h3', {}, 'What it cannot see'),
-    el('p', {}, 'Renovation, view, facing, the exact floor (HDB only publishes bands of 3) and how urgent the sale is. Future rule changes are not in the outlook.'),
-    el('h3', {}, 'Why this page is instant'),
-    el('p', {}, 'Every price was worked out in advance and stored, so there is no server to wake up. Only pasted listings are priced live. Sizes in between the stored ones are filled in, '
-      + 'which changed the price by 0.04% on average for flats sold in 2026, and by about 1% at sizes that rarely sell.'),
-  );
+  $('record').replaceChildren(
+    el('h2', { class: 'gap' }, 'Would the outlook have been right before?'),
+    el('p', {}, 'Bars show the range it would have given in each past year, using only what was known then. Dots show what really happened. Every dot is inside, but the ranges are wide.'),
+    segments(['5 years', '10 years'], '5 years', show), box,
+    el('p', { class: 'soft', style: 'margin-bottom:44px' }, `For today's price, the likely range held ${Math.round(price.range.contains_actual_pct)}% of the time in 2026. It aims for 80%.`));
 }
 
 // ---------- start ----------
-const drawn = new Set();
-const tabs = ['home', 'price', 'calculator', 'listing', 'map', 'accuracy'];
-function openTab() {
-  const name = tabs.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'home';
-  for (const t of tabs) {
-    $(t).hidden = t !== name;
-    $(`tab-${t}`).setAttribute('aria-selected', String(t === name));
+const pages = ['price', 'profit', 'map', 'about'];
+const OLD = { calculator: 'profit', accuracy: 'about' }; // links people may have saved
+let open = '';
+
+function route() {
+  const [name, ...rest] = location.hash.slice(1).split('/');
+  const page = OLD[name] ?? name;
+  return [pages.includes(page) ? page : 'price', ...rest];
+}
+
+function openPage() {
+  const [page, ...rest] = route();
+  if (page !== open) {
+    for (const p of pages) {
+      $(p).hidden = p !== page;
+      if (p === page) $(`tab-${p}`).setAttribute('aria-current', 'page');
+      else $(`tab-${p}`).removeAttribute('aria-current');
+    }
+    scrollTo(0, 0);
+    if (page === 'map' && !$('map').children.length) showMap($('map'));
+    open = page;
   }
-  scrollTo(0, 0);
-  if (!drawn.has(name) && (common || !['accuracy', 'listing'].includes(name))) { // these need the prices first
-    drawn.add(name);
-    ({ map: mapTab, accuracy: accuracyTab, listing: listingTab }[name] ?? (() => {}))($(name));
-  }
+  if (common) chooseFrom(rest);
+}
+
+/** The flat named in the link, if it is not the one already shown. */
+function chooseFrom(rest) {
+  let [name, type, floor, area, lease] = [];
+  try {
+    [name, type, floor, area, lease] = rest.map(unpack);
+  } catch { /* a broken link: show what we have */ }
+  const place = name && places.find((p) => p.name === name);
+  if (place && flat?.place === place && flat.type === type && flat.floor === +floor && +flat.area.toFixed(1) === +area && flat.lease === (lease ?? '')) return;
+  if (place) choose(place, { type, floor: +floor, area: +area, lease });
+  else if (!flat) choose(places.find((p) => p.name === START.name) ?? places.find((p) => p.kind === 'block'), START);
+  else saveLink();
 }
 
 async function start() {
   try {
     common = await load('index');
   } catch {
-    for (const t of ['price', 'calculator', 'listing', 'accuracy']) {
-      $(t).replaceChildren(el('p', { class: 'note' }, 'Could not load the prices. Check your connection. ', el('button', { type: 'button', onclick: start }, 'Try again')));
-    }
+    $('told').replaceChildren(el('p', { class: 'note' }, 'Could not load the prices. Check your connection. '), el('button', { type: 'button', onclick: start }, 'Try again'));
     return;
   }
   places = listPlaces();
-  const result = el('div');
-  const form = flatForm('Search for your flat', (flat) => result.replaceChildren(...(flat ? showPrice(flat)
-    : [el('p', {}, "Choose a block to see today's price, the reasons behind it, and a 5 and 10 year outlook. Not sure of the block? Pick a street or a whole town.")])),
-  'Type a block (684B Choa Chu Kang Crescent), a street (Ang Mo Kio Avenue 3) or a town (Toa Payoh). Short forms work too, like “684b cck cres”.');
-  $('price').replaceChildren(form.node, result);
-  calculator($('calculator'));
-  if (['#accuracy', '#listing'].includes(location.hash)) openTab();
-  form.choose(places.find((p) => p.name === START.name) ?? places.find((p) => p.kind === 'block'), START);
+  finding = finder('Search for a flat', (place) => choose(place));
+  const examples = EXAMPLES.map(([name, label]) => [places.find((p) => p.name === name), label]).filter(([p]) => p);
+  $('find').replaceChildren(finding.node, el('div', { class: 'try' }, el('span', {}, 'Try'), examples.map(([p, label]) => el('button', { type: 'button', onclick: () => choose(p) }, label))));
+  startProfit($('profit'));
+  showRecord();
+  openPage();
 }
-addEventListener('hashchange', openTab);
-openTab(); // the home page needs no data, so show it at once
+addEventListener('hashchange', openPage);
+openPage(); // show the right page at once, before the prices arrive
 start();

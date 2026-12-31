@@ -181,12 +181,20 @@ def test_home_page_quotes_the_latest_scores():
         assert f">{scores[method]['mape']:.2f}%<" in home
 
 
-@needs_node
-def test_live_price_replaces_the_stored_one(service, data, tmp_path):
-    address = f"3 {ROAD}"
-    record = files_of(data)[address]["4 ROOM"]
-    app = service.value(address, "4 ROOM", 5, 120)  # a size nothing here has sold at
-    live = {k: app[k] for k in ("price", "average_flat", "reasons")}
-    got = run_js(tmp_path, "return S.valueOf(G.record, 5, 120, G.common, G.live)", {"record": record, "common": data["index"], "live": live})
-    assert got["price"] == app["price"] and got["average"] == app["average_flat"] and dict(got["reasons"]) == app["reasons"]
-    assert [o["mid"] for o in got["outlook"]] == [pytest.approx(o["mid"], rel=0.002) for o in app["outlook"]]
+def test_the_site_needs_no_server():
+    config = json.loads((SITE.parent / "vercel.json").read_text())
+    assert "functions" not in config and not (SITE.parent / "api").exists()
+    assert "/api/" not in (SITE / "app.js").read_text()
+
+
+def test_map_page_copies_match():
+    page = (SITE.parent / "src/sgprice/web/price_map.html").read_text()
+    assert (SITE / "map/index.html").read_text() == page
+    assert (SITE.parent / "data/processed/price_map/index.html").read_text() == page
+
+
+def test_example_flats_exist():
+    index = json.loads((SITE / "data/index.json").read_text())
+    streets = {road: blocks for road, _, _, blocks in index["streets"]}
+    assert "684B" in streets["CHOA CHU KANG CRESCENT"] and "1D" in streets["CANTONMENT ROAD"] and "ANG MO KIO AVENUE 3" in streets
+    assert "BISHAN" in [town for town, _ in index["towns"]]
