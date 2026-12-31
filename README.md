@@ -28,7 +28,7 @@ Near-identical flats differ by about 3.4%, so even a perfect model would be off 
   Counts stamp duty, loan interest, agents and fees, shows it by year and interest rate, and compares it with the outlook.
   Already bought? Give the year to see your costs so far, using the tax rules of that year.
 - **Outlook:** weak, middle and strong cases for 5 and 10 years, checked against every starting year since 2001.
-- **What if policies change:** replays of real periods, such as the 2013 cooling measures. Scenarios, not forecasts.
+- **What if policies change (Streamlit version only):** replays of real periods, such as the 2013 cooling measures. Scenarios, not forecasts.
 - **Paste a listing (Streamlit version only):** fills in the form, asks about anything missing, and compares the asking price. Uses Claude when a
   key is set, otherwise text patterns. The Claude version has not been scored yet.
 - **Price history map:** growth by town and flat type since 1990, comparing the same flats over time.
